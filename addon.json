@@ -1,6 +1,6 @@
 {
   "name": "Flare Lite Fast",
-  "version": "0.4.0",
+  "version": "0.4.2",
   "host": "nuke",
   "description": "Headlight flares and volumetric beams from the 3D camera and one Axis per light"
 }

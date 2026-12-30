@@ -1,5 +1,13 @@
 # Changelog — Flare Lite Fast
 
+## 0.4.2
+- **Fixed a dark, noisy hole behind each headlight** in the volumetric beams, seen when the lamp points away from the camera.
+  The beams are also cleaner with the same number of steps
+- **Conexiones** section: every input (plate, camera, headlights, tail lights, occlusion matte and depth) with what is plugged
+  in it, and a button to connect the node selected in the graph. Nuke only draws the first arrows of a node with this many inputs
+- The Axis direction (**el haz sale por**) and its vertical / horizontal correction are now in **Luz volumetrica**. The flare's
+  burst by angle still uses that same direction
+
 ## 0.4.0
 - **los faros apuntan a** is now at the top of the panel: the Axis direction (X, Y, Z or their negatives) the light leaves by,
   for the volumetric beams and the flare. With **ajuste vertical / horizontal** to correct the aim in degrees

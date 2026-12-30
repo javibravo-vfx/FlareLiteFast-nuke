@@ -19,6 +19,8 @@ Creating the node needs **NukeX or Nuke Studio** (it uses BlinkScript). The node
 
 Select the plate, the camera and the Axis nodes, press **Tab** and type *Flare Lite Fast*: it connects itself.
 
+Nuke only draws the first input arrows until they are used: connect the rest from the panel's **Conexiones** section (select a node, press **Conectar**).
+
 | Input | What goes there |
 | :--- | :--- |
 | `BG` | the plate, linear |
@@ -28,7 +30,7 @@ Select the plate, the camera and the Axis nodes, press **Tab** and type *Flare L
 | `MASK` | alpha of what covers the lights (1 = hidden) |
 | `DEPTH` | depth pass (`depth.Z`), so objects cover the volumetric beam |
 
-1. **ver › guias** shows a cross on each lamp: green when it points at the camera, red when it doesn't. If the beam comes out the wrong way, change **los faros apuntan a** (top of the panel).
+1. **ver › guias** shows a cross on each lamp: green when it points at the camera, red when it doesn't. If the beam comes out the wrong way, change **Luz volumetrica › el haz sale por**.
 2. On the frame where it has to burst, press **Maximo en este cuadro**. **caida** sets how fast it fades as the lamp turns.
 3. **Luz volumetrica › activar** adds the beams. Set the real distance between the headlights: it gives the scale of the scene.
 

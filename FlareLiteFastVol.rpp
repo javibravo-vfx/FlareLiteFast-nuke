@@ -204,13 +204,24 @@ kernel FlareLiteFastVol : ImageComputationKernel<ePixelWise>
     float qx = px - ax * back;
     float qy = py - ay * back;
     float qz = pz - az * back;
+    // only the part of the ray in front of the glass: no samples wasted (and no dark hole) behind the lamp
+    float t0 = 0.0f;
+    float t1 = tmax;
+    float ra = rx * ax + ry * ay + rz * az;
+    float da = back - ((ox - qx) * ax + (oy - qy) * ay + (oz - qz) * az);
+    if (fabs(ra) < 0.000001f) {
+      if (da > 0.0f) return 0.0f;
+    }
+    else if (ra > 0.0f) t0 = max(t0, da / ra);
+    else t1 = min(t1, da / ra);
+    if (t1 <= t0) return 0.0f;
     float tc = (qx - ox) * rx + (qy - oy) * ry + (qz - oz) * rz;
     float hx = ox + rx * tc - qx;
     float hy = oy + ry * tc - qy;
     float hz = oz + rz * tc - qz;
     float h = sqrt(hx * hx + hy * hy + hz * hz) + 0.001f;
-    float th0 = atan2(0.0f - tc, h);
-    float th1 = atan2(tmax - tc, h);
+    float th0 = atan2(t0 - tc, h);
+    float th1 = atan2(t1 - tc, h);
     int n = (int)(max(4.0f, min(256.0f, Steps)));
     float dth = (th1 - th0) / (float)n;
     float sum = 0.0f;
@@ -227,7 +238,7 @@ kernel FlareLiteFastVol : ImageComputationKernel<ePixelWise>
       float r2 = vx * vx + vy * vy + vz * vz + 0.000001f;
       float r = sqrt(r2);
       float al = vx * ax + vy * ay + vz * az;
-      if (al > back) {
+      if (al > 0.0f) {
         float an = acos(min(1.0f, al / r)) / cone;
         float inten = exp(-an * an) + Spill * al / r;
         if (inten > 0.0005f) {

@@ -4,7 +4,7 @@ El nodo creado es un Group comun: queda guardado en el .nk y no necesita este ar
 import os
 import nuke
 
-VERSION = "0.4.0"
+VERSION = "0.4.2"
 REPO_URL = "https://github.com/javibravo-vfx/FlareLiteFast-nuke"
 KOFI_URL = "https://ko-fi.com/R6R51FQ52H"
 SIGN = "<font color='#808080' size='2'>Flare Lite Fast %s &middot; Javi Bravo</font>"
@@ -84,6 +84,13 @@ def flf_main(g, event):
             flf_const(g["vol_upm"], [100])
         g["depth_on"].setValue(1 if g.input(7) is not None else 0)
         g["mask_on"].setValue(1 if g.input(6) is not None else 0)
+        for i in range(8):
+            if "in_txt%d" % i in g.knobs():
+                a = g.input(i)
+                bad = a is not None and ((i == 1 and not ok) or (2 <= i <= 5 and g["on%d" % (i - 2)].value() < .5))
+                g["in_txt%d" % i].setValue("-" if a is None else a.name() + ("  <b>(no sirve o falta la camara)</b>" if bad else ""))
+        if "in_txt0" in g.knobs():
+            msg = [] if ok else msg[:1]
         g["status"].setValue("   |   ".join(msg))
     LEJOS = dict(master=1, core_rad=4.6, glow_gain=3, veil_gain=.001, bl_gain=0, bl_len=45, ray_gain=1.1, ray_len=6,
                  st_gain=.35, tint=(.7, 1, 1.45), ar_gain=0, gh_gain=1, gh_blades=8, gh_cat=.4,
@@ -126,13 +133,43 @@ except ImportError:
 else:
     flare_lite_fast.upgrade_button(nuke.thisNode())"""
 
+# Nuke solo dibuja las primeras flechas de un nodo con muchas entradas: el resto se conecta desde el panel.
+SLOTS = [(0, "plate (BG)", "El plate o render, lineal."),
+         (1, "camara (CAM)", "La camara 3D del plano."),
+         (2, "faro 1", "El Axis de un faro."),
+         (3, "faro 2", "El Axis del otro faro."),
+         (4, "luz roja 1", "El Axis de una luz trasera."),
+         (5, "luz roja 2", "El Axis de la otra luz trasera."),
+         (6, "matte de oclusion (MASK)", "Alfa de lo que tapa las luces: 1 = tapado. Apaga el flare del faro que queda detras."),
+         (7, "profundidad (DEPTH)", "Pase con el canal depth.Z. Hace que los objetos tapen el haz volumetrico.")]
+
+CONNECT = """n = nuke.thisNode()
+path = n.fullName().rsplit(".", 1)
+with (nuke.toNode(path[0]) if len(path) > 1 else nuke.root()):
+    sel = [x for x in nuke.selectedNodes() if x.fullName() != n.fullName()]
+if len(sel) != 1:
+    nuke.message("Selecciona un solo nodo en el Node Graph y volve a tocar Conectar.")
+elif not n.canSetInput(%d, sel[0]):
+    nuke.message("No se puede conectar %%s: haria un ciclo." %% sel[0].name())
+else:
+    n.setInput(%d, sel[0])
+    ns = {}
+    exec(n["knobChanged"].value().rsplit("\\nflf_main(", 1)[0], ns)
+    ns["flf_main"](n, "relink")"""
+
+DISCONNECT = """n = nuke.thisNode()
+n.setInput(%d, None)
+ns = {}
+exec(n["knobChanged"].value().rsplit("\\nflf_main(", 1)[0], ns)
+ns["flf_main"](n, "relink")"""
+
 PEAK = """n = nuke.thisNode()
 a = [n["ang%d" % i].value() for i in range(2) if n["on%d" % i].value() > .5]
 a = [x for x in a if x < 90]
 if a:
     n["beam_full"].setValue(round(max(a) + .05, 1))
 else:
-    nuke.message("Ningun faro mira hacia la camara en este cuadro. Revisa 'los faros apuntan a'.")"""
+    nuke.message("Ningun faro mira hacia la camara en este cuadro. Revisa 'el haz sale por' en Luz volumetrica.")"""
 
 # nombre, texto, valor, min, max, parametro del kernel, ayuda
 LOOK = [
@@ -424,15 +461,17 @@ def create(old=None):
             "Guias: cruz verde = la optica apunta a camara, roja = no.")
         add(nuke.Enumeration_Knob("preset", "preset", ["-", "Faro lejos", "Faro cerca (aro)", "Faro suave", "Fogonazo"]), nl=False)
         add(nuke.PyScript_Knob("relink", "Reconectar", RELINK), "Vuelve a leer la camara y los Axis.", False)
-        add(nuke.Enumeration_Knob("forward", "los faros apuntan a", ["-Z", "+Z", "+X", "-X", "+Y", "-Y"]),
-            "Eje del Axis que mira hacia adelante del vehiculo. Lo usan el haz volumetrico y el disparo del flare.")
-        dbl("aim_v", "ajuste vertical", 0, -45, 45, None, "Grados. Corrige el haz si el Axis no quedo alineado con la optica. Gira con el vehiculo.")
-        dbl("aim_h", "ajuste horizontal", 0, -45, 45, None, "Grados. Segun como este orientado el Axis, vertical y horizontal pueden quedar cambiados.")
+        begin("g_in", "Conexiones")
+        for i, label, tip in SLOTS:
+            add(nuke.Text_Knob("in_txt%d" % i, label, "-"), tip)
+            add(nuke.PyScript_Knob("in_set%d" % i, "Conectar", CONNECT % (i, i)), "Conecta el nodo seleccionado en el Node Graph. " + tip, False)
+            add(nuke.PyScript_Knob("in_del%d" % i, "Quitar", DISCONNECT % i), "Desconecta esta entrada.", False)
+        end("g_in")
         dbl("master", "intensidad", 1, 0, 10, "Master")
         dbl("size", "tamano", 1, .1, 5, "Size")
 
         begin("g_beam", "Disparo por angulo")
-        k = add(nuke.Boolean_Knob("use_beam", "usar rotacion del Axis"), "Dispara el flare cuando la optica apunta a camara.")
+        k = add(nuke.Boolean_Knob("use_beam", "usar rotacion del Axis"), "Dispara el flare cuando la optica apunta a camara. La direccion se elige en Luz volumetrica > el haz sale por, tambien con el volumen apagado.")
         k.setValue(True)
         link["UseBeam"] = "use_beam"
         for i in range(2):
@@ -506,6 +545,10 @@ def create(old=None):
         begin("g_vol", "Luz volumetrica")
         k = add(nuke.Boolean_Knob("vol_on", "activar"), "Haz de los faros en el polvo o la niebla. Usa la posicion y la direccion de los Axis.")
         k.setValue(False)
+        add(nuke.Enumeration_Knob("forward", "el haz sale por", ["-Z", "+Z", "+X", "-X", "+Y", "-Y"]),
+            "Eje del Axis que mira hacia adelante del vehiculo. El disparo por angulo del flare usa la misma direccion.")
+        dbl("aim_v", "ajuste vertical", 0, -45, 45, None, "Grados. Corrige el haz si el Axis no quedo alineado con la optica. Gira con el vehiculo.")
+        dbl("aim_h", "ajuste horizontal", 0, -45, 45, None, "Grados. Segun como este orientado el Axis, vertical y horizontal pueden quedar cambiados.")
         dbl("vol_sep", "separacion real entre faros (m)", 1.2, .3, 3, None, "Medida real del vehiculo, para saber la escala de la escena.")
         for title, items in VOL:
             add(nuke.Text_Knob("vt_" + title.split()[0].lower(), "", "<b>%s</b>" % title))
