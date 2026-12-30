@@ -1,5 +1,12 @@
 # Changelog — Flare Lite Fast
 
+## 0.6.0
+- **Everything in English**: panel, tooltips, messages, menus and input names
+- **Panel reorganized** in tabs (Flare, Volumetric, 3D Data, About) with dividers; every element folds away
+- **A reset button at the top of each section** (Core, Glow and Veil, Starburst, Streak, Rainbow Ring, Ghosts, Headlights…) and one
+  for the whole Volumetric tab. They always go back to the defaults, whatever the preset
+- **Double-click on a slider goes back to its default** instead of 0. The node first checks that Nuke still saves those values
+
 ## 0.5.0
 - **Resetear seccion** at the end of every section: back to the chosen preset's values or, without a preset, to the factory
   ones. Animation on those controls is removed; connections aren't touched

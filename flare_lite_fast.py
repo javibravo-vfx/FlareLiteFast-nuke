@@ -1,20 +1,20 @@
 # -*- coding: utf-8 -*-
-"""Flare Lite Fast - flare de faros guiado por camara y Axis 3D, para Nuke.
-El nodo creado es un Group comun: queda guardado en el .nk y no necesita este archivo para renderizar."""
+"""Flare Lite Fast - headlight flares and volumetric light driven by a 3D camera and one Axis per light, for Nuke.
+The node is a plain Group: it is saved in the .nk and doesn't need this file to render."""
 import os
 import nuke
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 REPO_URL = "https://github.com/javibravo-vfx/FlareLiteFast-nuke"
 KOFI_URL = "https://ko-fi.com/R6R51FQ52H"
 SIGN = "<font color='#808080' size='2'>Flare Lite Fast %s &middot; Javi Bravo</font>"
 KERNEL = "FlareLiteFast"
 KERNEL_VOL = "FlareLiteFastVol"
-INPUTS = ["FARO_1", "FARO_2", "ROJA_1", "ROJA_2"]
+INPUTS = ["LIGHT_1", "LIGHT_2", "TAIL_1", "TAIL_2"]
 RED_WORDS = ("roja", "rojo", "red", "tail", "rear", "tras", "back", "stop", "freno")
 N = 4
 
-# Vive dentro del nodo (knobChanged): reconecta camara y Axis, y aplica presets.
+# Lives in the node (knobChanged): links the camera and Axis nodes, applies presets, resets and slider defaults.
 CALLBACK = r'''
 def flf_main(g, event):
     import nuke
@@ -47,12 +47,12 @@ def flf_main(g, event):
                     flf_link(g[kn], ["%s.%s.%d" % (c, src, k) for k in range(2)])
                 else:
                     flf_const(g[kn], [d, d])
-            msg.append("Camara: " + c)
+            msg.append("Camera: " + c)
         else:
             for kn in ("cam_r0", "cam_r1", "cam_r2", "cam_t", "cam_focal", "cam_hap", "cam_wt", "cam_ws"):
                 g[kn].clearAnimated()
-            msg.append("Camara: FALTA" if cam is None else "Camara: %s no sirve (sin focal o world_matrix)" % cam.name())
-        names = ["Faro 1", "Faro 2", "Roja 1", "Roja 2"]
+            msg.append("Connect the 3D camera" if cam is None else "%s is not a usable camera (no focal or world_matrix)" % cam.name())
+        names = ["Headlight 1", "Headlight 2", "Tail light 1", "Tail light 2"]
         for i in range(4):
             a = flf_up(g.input(2 + i))
             fw = int(g["forward" if i < 2 else "red_forward"].getValue())
@@ -63,7 +63,7 @@ def flf_main(g, event):
                 m = a.name() + ".world_matrix."
                 flf_link(g["pos%d" % i], [m + str(k) for k in (3, 7, 11)])
                 if col is None:
-                    flf_const(g["dir%d" % i], [0, 0, 0])   # visible desde todos lados
+                    flf_const(g["dir%d" % i], [0, 0, 0])   # visible from every side
                 else:
                     fwd = [sign + m + str(r * 4 + col) for r in range(3)]
                     if i < 2 and "aim_v" in g.knobs():
@@ -76,9 +76,9 @@ def flf_main(g, event):
                 g["pos%d" % i].clearAnimated()
                 g["dir%d" % i].clearAnimated()
                 if a is not None:
-                    msg.append("%s: %s sin conectar" % (names[i], a.name()))
+                    msg.append("%s: %s not linked" % (names[i], a.name()))
         if g["on0"].value() > .5 and g["on1"].value() > .5:
-            # la separacion de los faros da la escala: no cambia aunque el vehiculo se mueva
+            # the distance between the headlights gives the scale: it stays the same however the vehicle moves
             g["vol_upm"].setExpression("max(0.000001, sqrt(pow2(pos0.x-pos1.x)+pow2(pos0.y-pos1.y)+pow2(pos0.z-pos1.z)) / max(vol_sep, 0.01))")
         else:
             flf_const(g["vol_upm"], [100])
@@ -88,29 +88,52 @@ def flf_main(g, event):
             if "in_txt%d" % i in g.knobs():
                 a = g.input(i)
                 bad = a is not None and ((i == 1 and not ok) or (2 <= i <= 5 and g["on%d" % (i - 2)].value() < .5))
-                g["in_txt%d" % i].setValue("-" if a is None else a.name() + ("  <b>(no sirve o falta la camara)</b>" if bad else ""))
+                g["in_txt%d" % i].setValue("-" if a is None else a.name() + ("  <b>(not usable, or no camera)</b>" if bad else ""))
         if "in_txt0" in g.knobs():
             msg = [] if ok else msg[:1]
         g["status"].setValue("   |   ".join(msg))
-    LEJOS = dict(master=1, core_rad=4.6, glow_gain=3, veil_gain=.001, bl_gain=0, bl_len=45, ray_gain=1.1, ray_len=6,
+        g["status"].setVisible(bool(msg))
+    FAR = dict(master=1, core_rad=4.6, glow_gain=3, veil_gain=.001, bl_gain=0, bl_len=45, ray_gain=1.1, ray_len=6,
                  st_gain=.35, tint=(.7, 1, 1.45), ar_gain=0, gh_gain=1, gh_blades=8, gh_cat=.4,
                  gh0_pos=-1.2, gh0_size=7, gh0_gain=.003, gh0_ring=0, gh1_gain=.006)
     PRESETS = {
-        1: LEJOS,
-        2: dict(LEJOS, master=12, core_rad=8, glow_gain=.6, veil_gain=.0004, bl_gain=.2, bl_len=41, ray_gain=.03, ray_len=18,
+        1: FAR,
+        2: dict(FAR, master=12, core_rad=8, glow_gain=.6, veil_gain=.0004, bl_gain=.2, bl_len=41, ray_gain=.03, ray_len=18,
                 st_gain=0, tint=(.85, 1, 1.22), ar_gain=.0045, ar_rad=165, ar_width=8, ar_disp=17, ar_pos=-.14, ar_break=.95,
                 ar_fib=.45, ar_seed=10, ar_rot=-50, gh_blades=18, gh_cat=.5,
                 gh0_pos=-1.48, gh0_size=27, gh0_gain=.009, gh0_ring=1, gh1_gain=0),
-        3: dict(LEJOS, glow_gain=1, veil_gain=.0004, ray_gain=.35, ray_len=5, st_gain=.08, gh_gain=.5),
-        4: dict(LEJOS, glow_gain=8, veil_gain=.005, ray_gain=2.6, ray_len=10, st_gain=.8, gh_gain=2.5),
+        3: dict(FAR, glow_gain=1, veil_gain=.0004, ray_gain=.35, ray_len=5, st_gain=.08, gh_gain=.5),
+        4: dict(FAR, glow_gain=8, veil_gain=.005, ray_gain=2.6, ray_len=10, st_gain=.8, gh_gain=2.5),
     }
-    def flf_preset(only):
-        for n, v in PRESETS.get(int(g["preset"].getValue()), {}).items():
-            if only is not None and n not in only:
-                continue
-            g[n].clearAnimated()
-            for i, x in enumerate(v if isinstance(v, tuple) else (v,)):
-                g[n].setValue(x, i)
+    DEFAULTS = {}   # __DEFAULTS__
+    SECTIONS = {}   # __SECTIONS__
+    def flf_set(name, vals):
+        g[name].clearAnimated()
+        for i, x in enumerate(vals):
+            g[name].setValue(x, i) if len(vals) > 1 else g[name].setValue(x)
+    def flf_sliders():
+        """Double-click on a slider goes back to its default. Nuke doesn't save knobs that are at their default, and
+        after reopening a script it would read 0, so this is only done if ALWAYS_SAVE works here (checked on flf_probe)."""
+        import re
+        flag = getattr(nuke, "ALWAYS_SAVE", None)
+        probe = g["flf_probe"]
+        if flag is None or not hasattr(probe, "setDefaultValue"):
+            return False
+        now = g["glow_rad"].defaultValue()
+        if abs((now[0] if isinstance(now, (list, tuple)) else now) - DEFAULTS["glow_rad"][0]) < 1e-6:
+            return True
+        probe.setValue(.5)
+        probe.setFlag(flag)
+        probe.setDefaultValue([.5])
+        text = g.writeKnobs(nuke.TO_SCRIPT | nuke.WRITE_NON_DEFAULT_ONLY)
+        if not re.search(r"flf_probe\s+\{?0?\.5", text):
+            probe.setDefaultValue([0])
+            return False
+        for name, vals in DEFAULTS.items():
+            if isinstance(g[name], (nuke.Double_Knob, nuke.Color_Knob, nuke.Int_Knob)):
+                g[name].setFlag(flag)
+                g[name].setDefaultValue(list(vals))
+        return True
     if event == "showPanel" and "ver_info" in g.knobs():
         try:
             import flare_lite_fast
@@ -119,12 +142,22 @@ def flf_main(g, event):
             text = g["ver_info"].value()
         if g["ver_info"].value() != text:
             g["ver_info"].setValue(text)
+        try:
+            flf_sliders()
+        except Exception as e:
+            print("Flare Lite Fast: slider defaults not available here: %s" % e)
     if event in ("inputChange", "forward", "red_forward", "relink"):
         flf_relink(g)
     elif event == "preset":
-        flf_preset(None)
-    elif event.startswith("preset_only:"):
-        flf_preset(event.split(":", 1)[1].split(","))
+        for n, v in PRESETS.get(int(g["preset"].getValue()), {}).items():
+            flf_set(n, v if isinstance(v, tuple) else (v,))
+    elif event.startswith("reset:"):
+        what = event.split(":", 1)[1]
+        if what == "all":
+            g["preset"].setValue(0)
+        for n in (DEFAULTS if what == "all" else SECTIONS[what]):
+            flf_set(n, DEFAULTS[n])
+        flf_relink(g)
 flf_main(nuke.thisNode(), nuke.thisKnob().name() if nuke.thisKnob() else "")
 '''
 
@@ -136,28 +169,28 @@ ns["flf_main"](n, "relink")"""
 UPGRADE = """try:
     import flare_lite_fast
 except ImportError:
-    nuke.message("Flare Lite Fast no esta instalado en este Nuke. Instalalo desde Studio Installer.")
+    nuke.message("Flare Lite Fast is not installed in this Nuke. Install it with Studio Installer.")
 else:
     flare_lite_fast.upgrade_button(nuke.thisNode())"""
 
-# Nuke solo dibuja las primeras flechas de un nodo con muchas entradas: el resto se conecta desde el panel.
-SLOTS = [(0, "plate (BG)", "El plate o render, lineal."),
-         (1, "camara (CAM)", "La camara 3D del plano."),
-         (2, "faro 1", "El Axis de un faro."),
-         (3, "faro 2", "El Axis del otro faro."),
-         (4, "luz roja 1", "El Axis de una luz trasera."),
-         (5, "luz roja 2", "El Axis de la otra luz trasera."),
-         (6, "matte de oclusion (MASK)", "Alfa de lo que tapa las luces: 1 = tapado. Apaga el flare del faro que queda detras."),
-         (7, "profundidad (DEPTH)", "Pase con el canal depth.Z. Hace que los objetos tapen el haz volumetrico.")]
+# Nuke only draws the first arrows of a node with many inputs: the rest are connected from the panel.
+SLOTS = [(0, "Plate", "The plate or render, linear."),
+         (1, "Camera", "The shot's 3D camera."),
+         (2, "Headlight 1", "Axis of one headlight."),
+         (3, "Headlight 2", "Axis of the other headlight."),
+         (4, "Tail light 1", "Axis of one tail light."),
+         (5, "Tail light 2", "Axis of the other tail light."),
+         (6, "Occlusion matte", "Alpha of what covers the lights: 1 = covered. Turns off the flare of the light behind it."),
+         (7, "Depth", "Pass with a depth.Z channel. Lets objects cover the volumetric light.")]
 
 CONNECT = """n = nuke.thisNode()
 path = n.fullName().rsplit(".", 1)
 with (nuke.toNode(path[0]) if len(path) > 1 else nuke.root()):
     sel = [x for x in nuke.selectedNodes() if x.fullName() != n.fullName()]
 if len(sel) != 1:
-    nuke.message("Selecciona un solo nodo en el Node Graph y volve a tocar Conectar.")
+    nuke.message("Select a single node in the Node Graph and press Connect again.")
 elif not n.canSetInput(%d, sel[0]):
-    nuke.message("No se puede conectar %%s: haria un ciclo." %% sel[0].name())
+    nuke.message("%%s can't be connected: it would make a loop." %% sel[0].name())
 else:
     n.setInput(%d, sel[0])
     ns = {}
@@ -170,20 +203,13 @@ ns = {}
 exec(n["knobChanged"].value().rsplit("\\nflf_main(", 1)[0], ns)
 ns["flf_main"](n, "relink")"""
 
-# Vuelve una lista de ajustes a sus valores: los del preset elegido o, sin preset, los de fabrica.
 RESET = """n = nuke.thisNode()
-values = %r
-for k, v in values.items():
-    n[k].clearAnimated()
-    n[k].fromScript(v)
 ns = {}
 exec(n["knobChanged"].value().rsplit("\\nflf_main(", 1)[0], ns)
-ns["flf_main"](n, "preset_only:" + ",".join(values))
-ns["flf_main"](n, "relink")"""
+ns["flf_main"](n, "reset:%s")"""
 
-RESET_ALL = """if nuke.ask("Volver todos los ajustes a los valores de fabrica?\\n\\nLas conexiones no cambian. Se puede deshacer con Ctrl+Z."):
-    nuke.thisNode()["preset"].setValue(0)
-""" + "    " + RESET.replace("\n", "\n    ")
+RESET_ALL = """if nuke.ask("Set every control back to its default?\\n\\nConnections don't change. Ctrl+Z undoes it."):
+    """ + (RESET % "all").replace("\n", "\n    ")
 
 PEAK = """n = nuke.thisNode()
 a = [n["ang%d" % i].value() for i in range(2) if n["on%d" % i].value() > .5]
@@ -191,64 +217,66 @@ a = [x for x in a if x < 90]
 if a:
     n["beam_full"].setValue(round(max(a) + .05, 1))
 else:
-    nuke.message("Ningun faro mira hacia la camara en este cuadro. Revisa 'el haz sale por' en Luz volumetrica.")"""
+    nuke.message("No headlight points at the camera on this frame. Check 'Light exits along' in the Volumetric tab.")"""
 
-# nombre, texto, valor, min, max, parametro del kernel, ayuda
+# name, label, value, min, max, kernel parameter, tooltip
 LOOK = [
-    ("Nucleo", [("core_gain", "intensidad", 20, 0, 100, "CoreGain", "Disco del faro. Bajalo a 0 si el render ya trae el faro encendido."),
-                ("core_rad", "radio", 4.6, 0, 30, "CoreRad", "En milesimas del ancho de imagen.")]),
-    ("Halo y velo", [("glow_gain", "halo", 3, 0, 10, "GlowGain", ""), ("glow_rad", "radio halo", 6, 0, 50, "GlowRad", ""),
-                     ("veil_gain", "velo", .001, 0, .05, "VeilGain", "Lavado amplio que levanta los negros."),
-                     ("veil_rad", "radio velo", 180, 10, 600, "VeilRad", ""),
-                     ("bl_gain", "resplandor", 0, 0, 2, "BlGain", "Mancha suave y grande del faro cerca y de frente."),
-                     ("bl_len", "largo resplandor", 45, 1, 300, "BlLen", "")]),
-    ("Destello", [("ray_gain", "intensidad", 1.1, 0, 6, "RayGain", ""), ("ray_len", "largo", 6, 0, 60, "RayLen", ""),
-                  ("ray_num", "cantidad", 24, 3, 80, "RayNum", ""), ("ray_thin", "grosor", .32, .02, 1, "RayThin", ""),
-                  ("ray_rnd", "irregularidad", .6, 0, 1, "RayRnd", ""), ("ray_seed", "semilla", 3, 0, 50, "RaySeed", ""),
-                  ("ray_rot", "rotacion", 0, -180, 180, "RayRot", "")]),
-    ("Raya", [("st_gain", "intensidad", .35, 0, 4, "StGain", ""), ("st_up", "largo arriba", 8, 0, 200, "StLenUp", ""),
-              ("st_dn", "largo abajo", 16, 0, 200, "StLenDn", ""), ("st_thin", "grosor", 1.1, .1, 10, "StThin", ""),
-              ("st_ang", "angulo", -5, -180, 180, "StAng", "0 = vertical. 90 = horizontal, tipo anamorfico.")]),
-    ("Aro arcoiris", [("ar_gain", "intensidad", 0, 0, .05, "ArGain", "Referencia de cerca: 0.0045 con la intensidad general en 12."),
-                      ("ar_rad", "radio", 165, 5, 600, "ArRad", ""), ("ar_width", "grosor", 8, .5, 60, "ArWidth", ""),
-                      ("ar_disp", "separacion de colores", 17, 0, 80, "ArDisp", "Distancia entre el azul (adentro) y el rojo (afuera)."),
-                      ("ar_pos", "posicion", -.14, -2, 2, "ArPos", "1 = centrado en el faro, 0 = centro optico, negativo = lado opuesto."),
-                      ("ar_break", "cortado", .95, 0, 1, "ArBreak", "0 = aro completo. Mas alto = tramos que se apagan."),
-                      ("ar_fib", "fibras", .45, 0, 1, "ArFib", ""), ("ar_seed", "semilla", 10, 0, 50, "ArSeed", "Cambia donde se corta."),
-                      ("ar_rot", "rotacion", -50, -180, 180, "ArRot", "")]),
+    ("Core", [("core_gain", "Intensity", 20, 0, 100, "CoreGain", "The lamp's disc. Set it to 0 if the render already has the light on."),
+              ("core_rad", "Radius", 4.6, 0, 30, "CoreRad", "In thousandths of the image width.")]),
+    ("Glow and Veil", [("glow_gain", "Glow", 3, 0, 10, "GlowGain", ""), ("glow_rad", "Glow radius", 6, 0, 50, "GlowRad", ""),
+                     ("veil_gain", "Veil", .001, 0, .05, "VeilGain", "Wide haze that lifts the blacks."),
+                     ("veil_rad", "Veil radius", 180, 10, 600, "VeilRad", ""),
+                     ("bl_gain", "Bloom", 0, 0, 2, "BlGain", "Large soft blob of a lamp that is close and facing the camera."),
+                     ("bl_len", "Bloom size", 45, 1, 300, "BlLen", "")]),
+    ("Starburst", [("ray_gain", "Intensity", 1.1, 0, 6, "RayGain", ""), ("ray_len", "Length", 6, 0, 60, "RayLen", ""),
+                   ("ray_num", "Rays", 24, 3, 80, "RayNum", ""), ("ray_thin", "Thickness", .32, .02, 1, "RayThin", ""),
+                   ("ray_rnd", "Randomness", .6, 0, 1, "RayRnd", ""), ("ray_seed", "Seed", 3, 0, 50, "RaySeed", ""),
+                   ("ray_rot", "Rotation", 0, -180, 180, "RayRot", "")]),
+    ("Streak", [("st_gain", "Intensity", .35, 0, 4, "StGain", ""), ("st_up", "Length up", 8, 0, 200, "StLenUp", ""),
+                ("st_dn", "Length down", 16, 0, 200, "StLenDn", ""), ("st_thin", "Thickness", 1.1, .1, 10, "StThin", ""),
+                ("st_ang", "Angle", -5, -180, 180, "StAng", "0 = vertical. 90 = horizontal, anamorphic style.")]),
+    ("Rainbow Ring", [("ar_gain", "Intensity", 0, 0, .05, "ArGain", "Close-up reference: 0.0045 with the flare intensity at 12."),
+                      ("ar_rad", "Radius", 165, 5, 600, "ArRad", ""), ("ar_width", "Thickness", 8, .5, 60, "ArWidth", ""),
+                      ("ar_disp", "Color spread", 17, 0, 80, "ArDisp", "Distance between blue (inside) and red (outside)."),
+                      ("ar_pos", "Position", -.14, -2, 2, "ArPos", "1 = on the lamp, 0 = optical center, negative = opposite side."),
+                      ("ar_break", "Breakup", .95, 0, 1, "ArBreak", "0 = full ring. Higher = parts of it fade out."),
+                      ("ar_fib", "Fibers", .45, 0, 1, "ArFib", ""), ("ar_seed", "Seed", 10, 0, 50, "ArSeed", "Changes where it breaks."),
+                      ("ar_rot", "Rotation", -50, -180, 180, "ArRot", "")]),
 ]
 VOL = [
-    ("Haz", [("vol_gain", "intensidad", 5, 0, 50, "VolGain", ""),
-             ("vol_dens", "densidad", .04, 0, .5, "Dens", "Por metro. Mas alto = mas polvo, y el haz se apaga antes."),
-             ("vol_cone", "apertura del haz", 13, 1, 60, "Cone", "Medio angulo del cono, en grados."),
-             ("vol_spill", "luz fuera del haz", .02, 0, .3, "Spill", ""),
-             ("vol_g", "brillo hacia camara", .55, -.9, .9, "Aniso", "Cuanto mas brilla cuando el haz viene hacia camara. 0 = igual desde todos lados.")]),
-    ("Ruido 3D", [("vol_namt", "cantidad", .7, 0, 1, "NAmt", "0 = haz liso."),
-                  ("vol_nsize", "tamano (m)", 1.2, .05, 10, "NSize", ""),
-                  ("vol_nsharp", "contraste", 1.6, .2, 5, "NSharp", ""),
-                  ("vol_wx", "viento x (m por seg)", .4, -10, 10, "WindX", ""),
-                  ("vol_wy", "viento y", .1, -10, 10, "WindY", ""), ("vol_wz", "viento z", 0, -10, 10, "WindZ", "")]),
-    ("Escala y calidad", [("vol_upm", "unidades por metro", 100, .01, 1000, "UPM", "Sale sola de la separacion entre los dos faros."),
-                          ("vol_lamp", "radio del faro (m)", .09, .01, .5, "LampR", ""),
-                          ("vol_max", "distancia maxima (m)", 150, 5, 500, "MaxDist", ""),
-                          ("vol_steps", "pasos", 24, 4, 128, "Steps", "Mas = mas limpio y mas lento."),
-                          ("vol_jit", "grano", .5, 0, 1, "Jit", "Rompe las bandas. Bajalo si subis los pasos.")]),
+    ("Beam", [("vol_gain", "Intensity", 5, 0, 50, "VolGain", ""),
+              ("vol_dens", "Density", .04, 0, .5, "Dens", "Per meter. Higher = more dust, and the beam dies sooner."),
+              ("vol_cone", "Cone angle", 13, 1, 60, "Cone", "Half angle of the cone, in degrees."),
+              ("vol_spill", "Spill", .02, 0, .3, "Spill", "Light outside the cone."),
+              ("vol_g", "Forward scatter", .55, -.9, .9, "Aniso", "How much brighter it gets when the beam comes towards the camera. 0 = the same from every side.")]),
+    ("3D Noise", [("vol_namt", "Amount", .7, 0, 1, "NAmt", "0 = smooth beam."),
+                  ("vol_nsize", "Size (m)", 1.2, .05, 10, "NSize", ""),
+                  ("vol_nsharp", "Contrast", 1.6, .2, 5, "NSharp", ""),
+                  ("vol_wx", "Wind X (m/s)", .4, -10, 10, "WindX", ""),
+                  ("vol_wy", "Wind Y (m/s)", .1, -10, 10, "WindY", ""), ("vol_wz", "Wind Z (m/s)", 0, -10, 10, "WindZ", "")]),
+    ("Scale", [("vol_sep", "Headlight spacing (m)", 1.2, .3, 3, None, "Real distance between the headlights. It gives the scale of the scene."),
+               ("vol_upm", "Units per meter", 100, .01, 1000, "UPM", "Worked out from the distance between the two headlights."),
+               ("vol_lamp", "Lamp radius (m)", .09, .01, .5, "LampR", ""),
+               ("vol_max", "Max distance (m)", 150, 5, 500, "MaxDist", "")]),
+    ("Quality", [("vol_steps", "Steps", 24, 4, 128, "Steps", "More = cleaner and slower."),
+                 ("vol_jit", "Dither", .5, 0, 1, "Jit", "Breaks up banding with grain. Lower it if you raise the steps.")]),
 ]
 GHOSTS = [(-1.2, 7, .003, (1, .25, .7)), (2.3, 6, .006, (.1, .9, 1)), (.5, 4, 0, (1, .7, .4)),
           (-.6, 12, 0, (.4, .6, 1)), (1.5, 9, 0, (.5, 1, .6)), (-2.0, 22, 0, (.7, .5, 1))]
 
 
-LOOK_KNOBS = (["master", "size", "use_beam", "forward", "aim_v", "aim_h", "beam", "beam_full", "leak", "dist_ref", "tint", "gh_gain", "gh_size",
-               "gh_blades", "gh_soft", "gh_chroma", "gh_cat", "cen_x", "cen_y", "mask_rad", "mb_samples", "mb_shutter"]
-              + [i[0] for _, items in LOOK for i in items]
-              + ["gain0", "gain1", "col0", "col1", "red_gain", "red1", "red2", "red_col", "red_core", "red_rad", "red_glow",
-                 "red_grad", "red_forward", "red_beam", "vol_on", "vol_sep", "vol_col", "depth_mode"]
-              + [i[0] for _, items in VOL for i in items if i[0] != "vol_upm"]
-              + ["gh%d_%s" % (i, k) for i in range(6) for k in ("pos", "size", "gain", "ring", "col")])
+# Every control a reset or an update deals with, and the ones with three channels
+COLORS = ["tint", "col0", "col1", "red_col", "vol_col"] + ["gh%d_col" % i for i in range(6)]
+LOOK_KNOBS = (["master", "size", "use_beam", "forward", "aim_v", "aim_h", "beam", "beam_full", "leak", "dist_ref", "gh_gain", "gh_size",
+               "gh_blades", "gh_soft", "gh_chroma", "gh_cat", "cen_x", "cen_y", "mask_rad", "mb_samples", "mb_shutter",
+               "gain0", "gain1", "red_gain", "red1", "red2", "red_core", "red_rad", "red_glow", "red_grad", "red_forward",
+               "red_beam", "vol_on", "depth_mode"] + COLORS
+              + [i[0] for _, items in LOOK + VOL for i in items if i[0] != "vol_upm"]
+              + ["gh%d_%s" % (i, k) for i in range(6) for k in ("pos", "size", "gain", "ring")])
 
 
 def _load_kernel(blink, kernel=KERNEL, first="CoreGain"):
-    """Carga y compila el kernel. Devuelve True si aparecieron sus parametros."""
+    """Load and compile the kernel. True if its parameters showed up."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), kernel + ".rpp").replace("\\", "/")
     probe = kernel + "_" + first
 
@@ -277,20 +305,20 @@ def _load_kernel(blink, kernel=KERNEL, first="CoreGain"):
         except Exception as e:
             print("Flare Lite Fast: %s: %s" % (step.__name__, e))
         if ready():
-            print("Flare Lite Fast: %s listo (%s)" % (kernel, step.__name__))
+            print("Flare Lite Fast: %s ready (%s)" % (kernel, step.__name__))
             return True
     return False
 
 
 def _report(blink):
-    info = ["Flare Lite Fast: el BlinkScript no compilo.",
-            "Nuke %s | NukeX: %s | Studio: %s | No comercial: %s | GPU: %s" % (
+    info = ["Flare Lite Fast: the BlinkScript didn't compile.",
+            "Nuke %s | NukeX: %s | Studio: %s | Non-commercial: %s | GPU: %s" % (
                 nuke.NUKE_VERSION_STRING, nuke.env.get("nukex"), nuke.env.get("studio"), nuke.env.get("nc"), nuke.env.get("gpu"))]
     if not (nuke.env.get("nukex") or nuke.env.get("studio")):
-        info.append("Este Nuke no es NukeX ni Studio: cargar un kernel nuevo requiere NukeX. Crealo una vez en NukeX y copia el nodo.")
+        info.append("This Nuke is neither NukeX nor Studio: loading a new kernel needs NukeX. Create the node once in NukeX and copy it.")
     ks = [k for k in blink.knobs() if "_" in k and k.split("_")[0] not in ("note",)][:12]
-    info.append("Kernel cargado: %s caracteres | knobs: %s" % (len(str(blink["kernelSource"].value())), ", ".join(ks)))
-    info.append("Deje el nodo Flare a la vista: abrilo y toca Recompile para ver el error.")
+    info.append("Kernel loaded: %s characters | knobs: %s" % (len(str(blink["kernelSource"].value())), ", ".join(ks)))
+    info.append("The Flare node was left open: press Recompile in it to see the error.")
     return "\n".join(info)
 
 
@@ -306,7 +334,7 @@ def is_flare(n):
 
 
 def node_version(n):
-    """Version con la que se creo el nodo ("" = anterior a 0.4.0, no la guardaba)."""
+    """Version the node was made with ("" = before 0.4.0, which didn't keep it)."""
     return n["flf_version"].value() if "flf_version" in n.knobs() else ""
 
 
@@ -316,7 +344,7 @@ def is_old(n):
 
 def version_text(n):
     if is_old(n):
-        return SIGN % node_version(n) + "  <b>Hay una version mas nueva: %s</b>" % VERSION
+        return SIGN % node_version(n) + "  <b>Newer version installed: %s</b>" % VERSION
     return SIGN % node_version(n)
 
 
@@ -326,14 +354,14 @@ def _parent(n):
 
 
 def upgrade(old):
-    """Reemplaza un nodo por uno de esta version: mismo nombre, lugar, conexiones y ajustes."""
+    """Replace a node with one of this version: same name, place, connections and settings."""
     name, pos = old.name(), (old.xpos(), old.ypos())
     undo = nuke.Undo()
-    undo.begin("Actualizar " + name)
+    undo.begin("Update " + name)
     try:
         with _parent(old):
             new = create(old)
-            if new is None:                     # no compilo: el nodo viejo queda como estaba
+            if new is None:                     # didn't compile: the old node stays as it was
                 return None
             for d in old.dependent(nuke.INPUTS, forceEvaluate=False):
                 for i in range(d.inputs()):
@@ -351,42 +379,50 @@ def upgrade(old):
 
 
 def upgrade_button(node):
-    """Boton del nodo. Se difiere: el nodo no puede borrarse mientras corre su propio boton."""
+    """The node's button. Deferred: a node can't be deleted while its own button is running."""
     path = node.fullName()
     if not is_old(node):
-        nuke.message("Este nodo ya es de la ultima version instalada (%s)." % VERSION)
+        nuke.message("This node already is the installed version (%s)." % VERSION)
         return
-    if nuke.ask("Actualizar %s de %s a %s?\n\nConserva conexiones y ajustes. Se puede deshacer con Ctrl+Z." % (
-            node.name(), node_version(node) or "una version anterior", VERSION)):
+    if nuke.ask("Update %s from %s to %s?\n\nIt keeps its connections and settings. Ctrl+Z undoes it." % (
+            node.name(), node_version(node) or "an older version", VERSION)):
         nuke.executeDeferred(lambda: upgrade(nuke.toNode(path)))
 
 
 def upgrade_script():
-    """Menu: actualiza los nodos viejos seleccionados o, sin ninguno seleccionado, todos los del script."""
+    """Menu: update the selected old nodes or, with none selected, every old one in the script."""
     picked = [n for n in nuke.selectedNodes() if is_flare(n)]
     nodes = picked or [n for n in nuke.allNodes("Group", nuke.root(), recurseGroups=True) if is_flare(n)]
     old = [n for n in nodes if is_old(n)]
     if not old:
-        nuke.message("No hay nodos viejos de Flare Lite Fast (%d revisados, version %s)." % (len(nodes), VERSION))
+        nuke.message("No old Flare Lite Fast nodes (%d checked, version %s)." % (len(nodes), VERSION))
         return
-    lines = ["%s  (%s)" % (n.fullName(), node_version(n) or "anterior a 0.4.0") for n in old]
-    if not nuke.ask("Actualizar a %s?\n\n%s\n\nConservan conexiones y ajustes. Revisa el look: "
-                    "entre versiones puede cambiar algun detalle." % (VERSION, "\n".join(lines))):
+    lines = ["%s  (%s)" % (n.fullName(), node_version(n) or "before 0.4.0") for n in old]
+    if not nuke.ask("Update to %s?\n\n%s\n\nThey keep their connections and settings. Check the look: "
+                    "a detail may change between versions." % (VERSION, "\n".join(lines))):
         return
     done = [n for n in (upgrade(nuke.toNode(q)) for q in [n.fullName() for n in old]) if n is not None]
-    nuke.message("Actualizados: %d de %d." % (len(done), len(old)))
+    nuke.message("Updated: %d of %d." % (len(done), len(old)))
 
 
 def _copy_settings(old, new):
-    """Pasa entradas y ajustes (con animacion) de un nodo de una version anterior."""
+    """Take the inputs and settings (animation included) of a node made with an older version."""
     for i in range(8):
         new.setInput(i, old.input(i))
-    names = [k for k in new.knobs() if k in LOOK_KNOBS and k in old.knobs()]
-    for k in names:
+    for name in LOOK_KNOBS:
+        if name not in old.knobs():
+            continue
+        a, b = old[name], new[name]
         try:
-            new[k].fromScript(old[k].toScript())
+            if a.isAnimated() or a.hasExpression() or not isinstance(b, (nuke.Double_Knob, nuke.Color_Knob, nuke.Int_Knob)):
+                b.fromScript(a.toScript())
+            elif name in COLORS:
+                for c in range(3):
+                    b.setValue(a.getValue(c), c)
+            else:
+                b.setValue(a.getValue())
         except Exception as e:
-            print("Flare Lite Fast: no pude copiar %s: %s" % (k, e))
+            print("Flare Lite Fast: couldn't copy %s: %s" % (name, e))
     try:
         new.setXYpos(old.xpos() + 120, old.ypos())
     except Exception:
@@ -420,22 +456,22 @@ def create(old=None):
             ins = [nuke.nodes.Input(name=n) for n in ["BG", "CAM"] + INPUTS + ["MASK", "DEPTH"]]
             for i, n in enumerate(ins):
                 n["number"].setValue(i)
-            black = nuke.nodes.Constant(name="Negro", channels="rgba")
-            canvas = nuke.nodes.Reformat(name="Lienzo", type="to box", box_fixed=True, resize="distort", inputs=[black])
+            black = nuke.nodes.Constant(name="Black", channels="rgba")
+            canvas = nuke.nodes.Reformat(name="Canvas", type="to box", box_fixed=True, resize="distort", inputs=[black])
             canvas["box_width"].setExpression("BG.width")
             canvas["box_height"].setExpression("BG.height")
-            mask = nuke.nodes.Merge2(name="Oclusion", operation="plus", bbox="B", inputs=[canvas, ins[6]])
+            mask = nuke.nodes.Merge2(name="Occlusion", operation="plus", bbox="B", inputs=[canvas, ins[6]])
             blink = nuke.nodes.BlinkScript(name="Flare", inputs=[mask])
             compiled = _load_kernel(blink)
-            depth = nuke.nodes.Expression(name="Profundidad", expr0="0", expr1="0", expr2="0", expr3="depth.Z", inputs=[ins[7]])
-            dcanvas = nuke.nodes.Merge2(name="LienzoProfundidad", operation="plus", bbox="B", inputs=[canvas, depth])
-            vol = nuke.nodes.BlinkScript(name="Volumen", inputs=[dcanvas])
+            depth = nuke.nodes.Expression(name="DepthToAlpha", expr0="0", expr1="0", expr2="0", expr3="depth.Z", inputs=[ins[7]])
+            dcanvas = nuke.nodes.Merge2(name="DepthCanvas", operation="plus", bbox="B", inputs=[canvas, depth])
+            vol = nuke.nodes.BlinkScript(name="Volume", inputs=[dcanvas])
             vol_ok = compiled and _load_kernel(vol, KERNEL_VOL, "VolGain")
-            vsum = nuke.nodes.Merge2(name="SumarVolumen", operation="plus", bbox="B", inputs=[blink, vol])
-            vsw = nuke.nodes.Switch(name="ConVolumen", inputs=[blink, vsum])
+            vsum = nuke.nodes.Merge2(name="AddVolume", operation="plus", bbox="B", inputs=[blink, vol])
+            vsw = nuke.nodes.Switch(name="VolumeSwitch", inputs=[blink, vsum])
             tb = nuke.nodes.TimeBlur(name="MotionBlur", inputs=[vsw])
-            comp = nuke.nodes.Merge2(name="Sumar", operation="plus", bbox="B", inputs=[ins[0], tb])
-            sw = nuke.nodes.Switch(name="Vista", inputs=[comp, tb])
+            comp = nuke.nodes.Merge2(name="AddFlare", operation="plus", bbox="B", inputs=[ins[0], tb])
+            sw = nuke.nodes.Switch(name="ViewSwitch", inputs=[comp, tb])
             nuke.nodes.Output(name="Output1", inputs=[sw])
         if not compiled:
             text = _report(blink)
@@ -443,17 +479,17 @@ def create(old=None):
             if nuke.GUI:
                 nuke.show(blink)
                 nuke.message(text)
-            return None   # no se borra nada, para poder ver el error
-        blink["kernelSourceFile"].setValue("")   # el codigo ya queda guardado en el nodo
+            return None   # nothing is deleted, so the error can be seen
+        blink["kernelSourceFile"].setValue("")   # the code is saved in the node
         if vol_ok:
             vol["kernelSourceFile"].setValue("")
         else:
-            text = "Flare Lite Fast: el flare anda, pero la luz volumetrica no compilo. Mira el nodo Volumen dentro del Group."
+            text = "Flare Lite Fast: the flare works, but the volumetric light didn't compile. See the Volume node inside the Group."
             print(text)
             if nuke.GUI:
                 nuke.message(text)
 
-        section, everything = [], []        # ajustes de la seccion abierta / de todo el nodo
+        defaults, sections, current = {}, {}, []
 
         def add(k, tip="", nl=True):
             if tip:
@@ -461,189 +497,243 @@ def create(old=None):
             if not nl:
                 k.clearFlag(nuke.STARTLINE)
             g.addKnob(k)
-            if k.name() in LOOK_KNOBS:
-                section.append(k)
+            return k
+
+        def setting(k, vals, tip="", nl=True):
+            """A control with a default: a reset puts it back."""
+            add(k, tip, nl)
+            for i, v in enumerate(vals):
+                k.setValue(v, i) if len(vals) > 1 else k.setValue(v)
+            defaults[k.name()] = tuple(vals)
+            if current:
+                sections[current[0]].append(k.name())
             return k
 
         def dbl(name, label, v, lo, hi, param=None, tip="", nl=True):
             k = nuke.Double_Knob(name, label)
             k.setRange(lo, hi)
-            add(k, tip, nl)
-            k.setValue(v)
+            if name in LOOK_KNOBS:
+                setting(k, (v,), tip, nl)
+            else:
+                add(k, tip, nl)
+                k.setValue(v)
             if param:
                 link[param] = name
 
-        def begin(name, label, closed=False):
-            everything.extend(section)
-            del section[:]
-            k = nuke.Tab_Knob(name, label, nuke.TABBEGINCLOSEDGROUP if closed else nuke.TABBEGINGROUP)
-            g.addKnob(k)
+        def color(name, label, vals, params=(), to=None, tip=""):
+            setting(nuke.Color_Knob(name, label), vals, tip)
+            for p in params:
+                for c in range(3):
+                    (link if to is None else to)[p + "RGB"[c]] = "%s.%s" % (name, "rgb"[c])
+
+        def tab(name, label):
+            g.addKnob(nuke.Tab_Knob(name, label))
+
+        def line():
+            line.n += 1
+            add(nuke.Text_Knob("line%d" % line.n, ""))
+        line.n = 0
+
+        def title(name, label):
+            add(nuke.Text_Knob(name, "", "<b>%s</b>" % label))
+
+        def reset(name, label):
+            """Starts a section with its reset button."""
+            current[:] = [name]
+            sections[name] = []
+            add(nuke.PyScript_Knob("reset_" + name, "Reset " + label, RESET % name), "Every control of this section back to its default.")
+
+        def begin(name, label, closed=True, resets=True):
+            g.addKnob(nuke.Tab_Knob(name, label, nuke.TABBEGINCLOSEDGROUP if closed else nuke.TABBEGINGROUP))
+            if resets:
+                reset(name, label)
 
         def end(name):
-            if section:
-                defaults = {k.name(): k.toScript() for k in section}
-                add(nuke.PyScript_Knob("reset_" + name, "Resetear seccion", RESET % defaults),
-                    "Vuelve esta seccion a los valores del preset elegido o, sin preset, a los de fabrica.")
-                everything.extend(section)
-                del section[:]
+            current[:] = []
             g.addKnob(nuke.Tab_Knob(name + "_end", "", nuke.TABENDGROUP))
 
-        add(nuke.Tab_Knob("flare", "Flare Lite Fast"))
+        # ---- Flare
+        tab("flare", "Flare")
         add(nuke.Text_Knob("ver_info", "", SIGN % VERSION))
-        add(nuke.Text_Knob("status", "", "Conecta CAM y los Axis de las luces"))
-        add(nuke.Enumeration_Knob("view", "ver", ["comp", "solo flare", "guias", "solo volumen"]),
-            "Guias: cruz verde = la optica apunta a camara, roja = no.")
-        add(nuke.Enumeration_Knob("preset", "preset", ["-", "Faro lejos", "Faro cerca (aro)", "Faro suave", "Fogonazo"]), nl=False)
-        add(nuke.PyScript_Knob("relink", "Reconectar", RELINK), "Vuelve a leer la camara y los Axis.", False)
-        add(nuke.PyScript_Knob("reset_all", "Resetear todo", ""), "Vuelve todos los ajustes a los valores de fabrica. Las conexiones no cambian.")
-        begin("g_in", "Conexiones")
+        add(nuke.Text_Knob("status", "", "Connect the camera and the lights' Axis nodes"))
+        line()
+        add(nuke.Enumeration_Knob("view", "View", ["Comp", "Flare only", "Guides", "Volume only"]),
+            "Guides: green cross = the light points at the camera, red = it doesn't.")
+        add(nuke.Enumeration_Knob("preset", "Preset", ["-", "Far headlights", "Close headlights (ring)", "Soft headlights", "Burst"]),
+            "A starting point for the look. The volumetric light isn't changed.")
+        add(nuke.PyScript_Knob("reset_all", "Reset All", RESET_ALL), "Every control of the node back to its default. Connections don't change.")
+        add(nuke.PyScript_Knob("relink", "Reload Camera and Lights", RELINK), "Reads the camera and the Axis nodes again.", False)
+        line()
+
+        begin("g_in", "Inputs", False, False)
         for i, label, tip in SLOTS:
-            add(nuke.Text_Knob("in_txt%d" % i, label, "-"), tip)
-            add(nuke.PyScript_Knob("in_set%d" % i, "Conectar", CONNECT % (i, i)), "Conecta el nodo seleccionado en el Node Graph. " + tip, False)
-            add(nuke.PyScript_Knob("in_del%d" % i, "Quitar", DISCONNECT % i), "Desconecta esta entrada.", False)
+            add(nuke.Text_Knob("in_lbl%d" % i, label, " "), tip)
+            add(nuke.PyScript_Knob("in_set%d" % i, "Connect", CONNECT % (i, i)), "Connects the node selected in the Node Graph. " + tip, False)
+            add(nuke.PyScript_Knob("in_del%d" % i, "Clear", DISCONNECT % i), "Disconnects this input.", False)
+            add(nuke.Text_Knob("in_txt%d" % i, "", "-"), tip, False)
         end("g_in")
-        dbl("master", "intensidad", 1, 0, 10, "Master")
-        dbl("size", "tamano", 1, .1, 5, "Size")
+        line()
 
-        begin("g_beam", "Disparo por angulo")
-        k = add(nuke.Boolean_Knob("use_beam", "usar rotacion del Axis"), "Dispara el flare cuando la optica apunta a camara. La direccion se elige en Luz volumetrica > el haz sale por, tambien con el volumen apagado.")
-        k.setValue(True)
-        link["UseBeam"] = "use_beam"
-        for i in range(2):
-            dbl("ang%d" % i, "angulo faro %d" % (i + 1), 0, 0, 180, None,
-                "Solo lectura: grados entre el haz y la camara en este cuadro. 0 = apunta justo a camara.", i % 2 == 0)
-        dbl("beam_full", "a pleno hasta (grados)", 0, 0, 90, "BeamFull", "Hasta este angulo el flare queda al 100%.")
-        add(nuke.PyScript_Knob("peak", "Maximo en este cuadro", PEAK),
-            "Parate en el cuadro donde tiene que explotar y toca aca.", False)
-        dbl("beam", "caida (grados)", 30, .5, 90, "BeamWidth", "Grados que tarda en caer al 37% despues del tramo a pleno. Mas chico = fogonazo mas corto.")
-        dbl("leak", "resto de costado", .01, 0, 1, "BeamLeak", "Intensidad que queda fuera del haz. Es 0 desde los 90 grados.")
-        dbl("dist_ref", "distancia de referencia", 0, 0, 100, "DistRef", "0 = apagado. Si no, la intensidad cae con el cuadrado de la distancia y vale 1 a esta distancia. El disco del faro tambien crece al acercarse.")
-        end("g_beam")
+        title("t_flare", "Overall")
+        dbl("master", "Intensity", 1, 0, 10, "Master", "Of the headlights' flare. The tail lights and the volumetric light have their own.")
+        dbl("size", "Size", 1, .1, 5, "Size")
+        line()
 
-        begin("g_lamps", "Faros")
+        title("t_lights", "Lights")
+        begin("g_lamps", "Headlights")
         for i in range(2):
-            dbl("gain%d" % i, "faro %d" % (i + 1), 1, 0, 5, "Gain%d" % i)
-            k = add(nuke.Color_Knob("col%d" % i, "color"), "", False)
-            for c in range(3):
-                k.setValue(1, c)
-                link["Col%d%s" % (i, "RGB"[c])] = "col%d.%s" % (i, "rgb"[c])
+            dbl("gain%d" % i, "Headlight %d" % (i + 1), 1, 0, 5, "Gain%d" % i)
+            color("col%d" % i, "Color %d" % (i + 1), (1, 1, 1), ["Col%d" % i])
         end("g_lamps")
 
-        begin("g_reds", "Luces rojas traseras")
-        dbl("red_gain", "intensidad", 1, 0, 10, "RedGain", "Independiente de la intensidad general de los faros.")
-        dbl("red1", "roja 1", 1, 0, 5, "Gain2")
-        dbl("red2", "roja 2", 1, 0, 5, "Gain3", "", False)
-        k = add(nuke.Color_Knob("red_col", "color"))
-        for c, v in enumerate((1, .13, .15)):
-            k.setValue(v, c)
-            link["Col2" + "RGB"[c]] = link["Col3" + "RGB"[c]] = "red_col." + "rgb"[c]
-        dbl("red_core", "nucleo", 9, 0, 40, "RedCore", "Ponelo en 0 si el render ya trae la luz encendida.")
-        dbl("red_rad", "radio nucleo", 3, 0, 20, "RedRad")
-        dbl("red_glow", "halo", .2, 0, 3, "RedGlow")
-        dbl("red_grad", "radio halo", 2.5, 0, 60, "RedGlowRad")
-        add(nuke.Enumeration_Knob("red_forward", "el haz sale por", ["-Z", "+Z", "+X", "-X", "+Y", "-Y", "todos lados"]),
-            "Eje del Axis que mira hacia atras del vehiculo.")
-        dbl("red_beam", "caida (grados)", 70, .5, 180, "RedBeam", "Las traseras son difusas: se ven desde un angulo amplio.")
+        begin("g_reds", "Tail Lights")
+        dbl("red_gain", "Intensity", 1, 0, 10, "RedGain", "Independent from the flare intensity.")
+        dbl("red1", "Tail light 1", 1, 0, 5, "Gain2")
+        dbl("red2", "Tail light 2", 1, 0, 5, "Gain3")
+        color("red_col", "Color", (1, .13, .15), ["Col2", "Col3"])
+        line()
+        dbl("red_core", "Core", 9, 0, 40, "RedCore", "Set it to 0 if the render already has the light on.")
+        dbl("red_rad", "Core radius", 3, 0, 20, "RedRad")
+        dbl("red_glow", "Glow", .2, 0, 3, "RedGlow")
+        dbl("red_grad", "Glow radius", 2.5, 0, 60, "RedGlowRad")
+        line()
+        setting(nuke.Enumeration_Knob("red_forward", "Light exits along", ["-Z", "+Z", "+X", "-X", "+Y", "-Y", "All directions"]), (0,),
+                "The Axis direction that points to the back of the vehicle.")
+        dbl("red_beam", "Falloff (degrees)", 70, .5, 180, "RedBeam", "Tail lights are diffuse: they show from a wide angle.")
         end("g_reds")
 
-        for gi, (title, items) in enumerate(LOOK):
-            begin("g_look%d" % gi, title, gi > 1)
-            for name, label, v, lo, hi, param, tip in items:
-                dbl(name, label, v, lo, hi, param, tip)
-            if title == "Halo y velo":
-                k = add(nuke.Color_Knob("tint", "color (halo, rayos, raya)"))
-                for c, v in enumerate((.7, 1, 1.45)):
-                    k.setValue(v, c)
-                    link["Glow" + "RGB"[c]] = "tint." + "rgb"[c]
+        begin("g_beam", "Burst by Angle")
+        setting(nuke.Boolean_Knob("use_beam", "Use the Axis rotation"), (True,),
+                "The flare bursts when the light points at the camera. The direction is set in the Volumetric tab, also with the volume off.")
+        link["UseBeam"] = "use_beam"
+        for i in range(2):
+            dbl("ang%d" % i, "Headlight %d angle" % (i + 1), 0, 0, 180, None,
+                "Read only: degrees between the light and the camera on this frame. 0 = straight at the camera.")
+        line()
+        dbl("beam_full", "Full up to (degrees)", 0, 0, 90, "BeamFull", "Up to this angle the flare stays at 100%.")
+        add(nuke.PyScript_Knob("peak", "Peak on This Frame", PEAK), "Go to the frame where it has to burst and press this.")
+        dbl("beam", "Falloff (degrees)", 30, .5, 90, "BeamWidth", "Degrees it takes to drop to 37% past the full part. Smaller = shorter burst.")
+        dbl("leak", "Side leak", .01, 0, 1, "BeamLeak", "What is left outside the beam. It is 0 from 90 degrees on.")
+        dbl("dist_ref", "Reference distance", 0, 0, 100, "DistRef", "0 = off. Otherwise the intensity falls with the square of the distance and is 1 at this distance. The lamp's disc also grows as it gets closer.")
+        end("g_beam")
+        line()
+
+        title("t_elements", "Elements")
+        for gi, (label, items) in enumerate(LOOK):
+            begin("g_look%d" % gi, label)
+            for name, text, v, lo, hi, param, tip in items:
+                if name in ("veil_gain", "bl_gain"):
+                    line()
+                dbl(name, text, v, lo, hi, param, tip)
+            if gi == 1:
+                line()
+                color("tint", "Color", (.7, 1, 1.45), ["Glow"], None, "Also of the starburst and the streak.")
             end("g_look%d" % gi)
 
-        begin("g_ghosts", "Ghosts", True)
-        dbl("gh_gain", "intensidad", 1, 0, 10, "GhGain")
-        dbl("gh_size", "tamano", 1, .1, 5, "GhSize")
-        dbl("gh_blades", "hojas del diafragma", 8, 3, 18, "GhBlades")
-        dbl("gh_soft", "suavidad", 1.1, .02, 2, "GhSoft")
-        dbl("gh_chroma", "aberracion", .06, 0, .5, "GhChroma")
-        dbl("gh_cat", "ovalado hacia el borde", .4, 0, 1, "GhCat", "Los aplasta mas cuanto mas lejos estan del centro.")
-        dbl("cen_x", "centro optico x", 0, -.5, .5, "CenX", "Corrimiento del centro del lente si el plate fue reencuadrado (fraccion del ancho).")
-        dbl("cen_y", "centro optico y", 0, -.5, .5, "CenY", "Fraccion del alto.")
+        begin("g_ghosts", "Ghosts")
+        dbl("gh_gain", "Intensity", 1, 0, 10, "GhGain")
+        dbl("gh_size", "Size", 1, .1, 5, "GhSize")
+        dbl("gh_blades", "Iris blades", 8, 3, 18, "GhBlades")
+        dbl("gh_soft", "Softness", 1.1, .02, 2, "GhSoft")
+        dbl("gh_chroma", "Aberration", .06, 0, .5, "GhChroma")
+        dbl("gh_cat", "Cat's eye", .4, 0, 1, "GhCat", "Squashes them more the farther they are from the center.")
+        line()
+        dbl("cen_x", "Optical center X", 0, -.5, .5, "CenX", "Offset of the lens center if the plate was reframed (fraction of the width).")
+        dbl("cen_y", "Optical center Y", 0, -.5, .5, "CenY", "Fraction of the height.")
         for i, (p, s, gg, col) in enumerate(GHOSTS):
-            dbl("gh%d_pos" % i, "ghost %d posicion" % (i + 1), p, -4, 4, "GP%d" % i, "1 = sobre el faro, 0 = centro, negativo = lado opuesto.")
-            dbl("gh%d_size" % i, "tamano", s, 0, 80, "GS%d" % i)
-            dbl("gh%d_gain" % i, "intensidad", gg, 0, .05, "GG%d" % i)
-            dbl("gh%d_ring" % i, "anillos de color", 0, 0, 1, "GT%d" % i, "1 = anillos azul, violeta y rojo como en la referencia de cerca. 0 = usa el color de abajo.")
-            k = add(nuke.Color_Knob("gh%d_col" % i, "color"))
-            for c, v in enumerate(col):
-                k.setValue(v, c)
-                link["GC%d%s" % (i, "RGB"[c])] = "gh%d_col.%s" % (i, "rgb"[c])
+            line()
+            title("t_gh%d" % i, "Ghost %d" % (i + 1))
+            dbl("gh%d_gain" % i, "Intensity", gg, 0, .05, "GG%d" % i)
+            dbl("gh%d_pos" % i, "Position", p, -4, 4, "GP%d" % i, "1 = on the light, 0 = center, negative = opposite side.")
+            dbl("gh%d_size" % i, "Size", s, 0, 80, "GS%d" % i)
+            dbl("gh%d_ring" % i, "Color rings", 0, 0, 1, "GT%d" % i, "1 = blue, purple and red rings, as in the close-up reference. 0 = the color below.")
+            color("gh%d_col" % i, "Color", col, ["GC%d" % i])
         end("g_ghosts")
+        line()
 
-        begin("g_vol", "Luz volumetrica")
-        k = add(nuke.Boolean_Knob("vol_on", "activar"), "Haz de los faros en el polvo o la niebla. Usa la posicion y la direccion de los Axis.")
-        k.setValue(False)
-        add(nuke.Enumeration_Knob("forward", "el haz sale por", ["-Z", "+Z", "+X", "-X", "+Y", "-Y"]),
-            "Eje del Axis que mira hacia adelante del vehiculo. El disparo por angulo del flare usa la misma direccion.")
-        dbl("aim_v", "ajuste vertical", 0, -45, 45, None, "Grados. Corrige el haz si el Axis no quedo alineado con la optica. Gira con el vehiculo.")
-        dbl("aim_h", "ajuste horizontal", 0, -45, 45, None, "Grados. Segun como este orientado el Axis, vertical y horizontal pueden quedar cambiados.")
-        dbl("vol_sep", "separacion real entre faros (m)", 1.2, .3, 3, None, "Medida real del vehiculo, para saber la escala de la escena.")
-        for title, items in VOL:
-            add(nuke.Text_Knob("vt_" + title.split()[0].lower(), "", "<b>%s</b>" % title))
-            for name, label, v, lo, hi, param, tip in items:
-                dbl(name, label, v, lo, hi, None, tip)
-                vlink[param] = name
-        k = add(nuke.Color_Knob("vol_col", "color del polvo"))
-        for c, v in enumerate((.8, 1, 1.25)):
-            k.setValue(v, c)
-            vlink["Tint" + "RGB"[c]] = "vol_col." + "rgb"[c]
-        add(nuke.Enumeration_Knob("depth_mode", "DEPTH viene como", ["distancia Z", "1/Z (ScanlineRender)", "distancia a camara"]),
-            "Canal depth.Z de la entrada DEPTH, en unidades de la escena. Hace que los objetos tapen el haz.")
-        vlink["DepthMode"] = "depth_mode"
-        end("g_vol")
-
-        begin("g_mb", "Oclusion y motion blur")
-        dbl("mask_rad", "radio de oclusion", 5, 0, 40, "MaskRad", "Zona del alfa de MASK que se promedia sobre cada faro. Alfa 1 = tapado.")
-        k = add(nuke.Int_Knob("mb_samples", "muestras de motion blur"), "1 = apagado. Cada muestra recalcula el flare.")
-        k.setValue(1)
-        dbl("mb_shutter", "obturador", .5, 0, 1)
+        title("t_render", "Render")
+        begin("g_mb", "Occlusion and Motion Blur")
+        dbl("mask_rad", "Occlusion radius", 5, 0, 40, "MaskRad", "Area of the matte averaged over each light. Alpha 1 = covered.")
+        line()
+        setting(nuke.Int_Knob("mb_samples", "Motion blur samples"), (1,), "1 = off. Each sample renders the flare again.")
+        dbl("mb_shutter", "Shutter", .5, 0, 1)
         end("g_mb")
 
-        begin("g_3d", "Datos 3D (automatico)", True)
+        # ---- Volumetric: one section, one reset
+        tab("vol_tab", "Volumetric")
+        reset("volumetric", "Volumetric Light")
+        line()
+        setting(nuke.Boolean_Knob("vol_on", "Enable volumetric light"), (False,), "The headlights' beams in dust or fog. Uses the position and direction of the Axis nodes.")
+        line()
+        title("t_dir", "Direction")
+        setting(nuke.Enumeration_Knob("forward", "Light exits along", ["-Z", "+Z", "+X", "-X", "+Y", "-Y"]), (0,),
+                "The Axis direction that points to the front of the vehicle. The flare's burst by angle uses it too.")
+        dbl("aim_v", "Aim vertical", 0, -45, 45, None, "Degrees. Corrects the beam if the Axis isn't aligned with the lamp. It turns with the vehicle.")
+        dbl("aim_h", "Aim horizontal", 0, -45, 45, None, "Degrees. Depending on how the Axis is oriented, vertical and horizontal may be swapped.")
+        for label, items in VOL:
+            line()
+            title("t_" + items[0][0], label)
+            for name, text, v, lo, hi, param, tip in items:
+                dbl(name, text, v, lo, hi, None, tip)
+                if param:
+                    vlink[param] = name
+            if label == "Beam":
+                color("vol_col", "Dust color", (.8, 1, 1.25), ["Tint"], vlink)
+        line()
+        title("t_depth", "Depth")
+        setting(nuke.Enumeration_Knob("depth_mode", "Depth is", ["Z distance", "1/Z (ScanlineRender)", "Distance to camera"]), (0,),
+                "The depth.Z channel of the Depth input, in scene units. Lets objects cover the beam.")
+        vlink["DepthMode"] = "depth_mode"
+        current[:] = []
+
+        # ---- 3D data, filled in by the callback
+        tab("data_tab", "3D Data")
+        title("t_auto", "Filled in from the camera and the Axis nodes")
+        line()
         for r in range(3):
-            add(nuke.XYZ_Knob("cam_r%d" % r, "camara fila %d" % r))
+            add(nuke.XYZ_Knob("cam_r%d" % r, "Camera row %d" % r))
             g["cam_r%d" % r].setValue(1, r)
             for c in range(3):
                 link["M%d%d" % (r, c)] = "cam_r%d.%s" % (r, "xyz"[c])
-        add(nuke.XYZ_Knob("cam_t", "camara posicion"))
-        dbl("cam_focal", "focal", 50, 1, 300, "Focal")
-        dbl("cam_hap", "apertura horizontal", 24.576, 1, 60, "HAp")
+        add(nuke.XYZ_Knob("cam_t", "Camera position"))
+        dbl("cam_focal", "Focal", 50, 1, 300, "Focal")
+        dbl("cam_hap", "Horizontal aperture", 24.576, 1, 60, "HAp")
         for kn, d, pa in (("cam_wt", 0, "WinT"), ("cam_ws", 1, "WinS")):
-            k = add(nuke.XY_Knob(kn, "win_translate" if d == 0 else "win_scale"))
+            k = add(nuke.XY_Knob(kn, "Window translate" if d == 0 else "Window scale"))
             for c in range(2):
                 k.setValue(d, c)
                 link[pa + "XY"[c]] = "%s.%s" % (kn, "xy"[c])
         for c in range(3):
             link["CT" + "XYZ"[c]] = "cam_t." + "xyz"[c]
         for i in range(N):
-            dbl("on%d" % i, "luz %d activa" % (i + 1), 0, 0, 1, "On%d" % i)
-            for kn, pa in (("pos", "P"), ("dir", "D")):
-                add(nuke.XYZ_Knob("%s%d" % (kn, i), "%s %d" % (kn, i + 1)))
+            line()
+            label = ("Headlight %d", "Tail light %d")[i // 2] % (i % 2 + 1)
+            dbl("on%d" % i, label + " linked", 0, 0, 1, "On%d" % i)
+            for kn, pa, what in (("pos", "P", "position"), ("dir", "D", "direction")):
+                add(nuke.XYZ_Knob("%s%d" % (kn, i), what.capitalize()))
                 for c in range(3):
                     link["%s%d%s" % (pa, i, "XYZ"[c])] = "%s%d.%s" % (kn, i, "xyz"[c])
-        dbl("depth_on", "profundidad conectada", 0, 0, 1)
+        line()
+        dbl("mask_on", "Matte connected", 0, 0, 1, "MaskOn")
+        dbl("depth_on", "Depth connected", 0, 0, 1)
         vlink["DepthOn"] = "depth_on"
-        dbl("mask_on", "mascara conectada", 0, 0, 1, "MaskOn")
-        end("g_3d")
 
-        g["reset_all"].setValue(RESET_ALL % {k.name(): k.toScript() for k in everything})
-        add(nuke.Tab_Knob("about", "Acerca de"))
-        add(nuke.Text_Knob("about_text", "", "<b>Flare Lite Fast %s</b><br>Flares de faros y luz volumetrica guiados por la camara 3D."
-                           "<br>Creado por Javi Bravo.<br><br>El nodo guarda su propio codigo en el script: instalar una version"
-                           "<br>nueva no cambia los nodos que ya existen. Actualizalos con este boton." % VERSION))
-        add(nuke.PyScript_Knob("upgrade", "Actualizar este nodo", UPGRADE), "Lo reemplaza por la version instalada, con sus conexiones y ajustes.")
-        add(nuke.PyScript_Knob("web", "Novedades", "import webbrowser; webbrowser.open('%s/releases')" % REPO_URL))
+        # ---- About
+        tab("about", "About")
+        add(nuke.Text_Knob("about_text", "", "<b>Flare Lite Fast %s</b><br>Headlight flares and volumetric light driven by the 3D camera."
+                           "<br>Created by Javi Bravo." % VERSION))
+        line()
+        add(nuke.Text_Knob("about_upd", "", "The node keeps its own code in the script: installing a new version<br>"
+                           "doesn't change the nodes you already have. Update them here."))
+        add(nuke.PyScript_Knob("upgrade", "Update This Node", UPGRADE), "Replaces it with the installed version, keeping its connections and settings.")
+        line()
+        add(nuke.PyScript_Knob("web", "Release Notes", "import webbrowser; webbrowser.open('%s/releases')" % REPO_URL))
         add(nuke.PyScript_Knob("kofi", "Ko-fi", "import webbrowser; webbrowser.open('%s')" % KOFI_URL), "", False)
-        k = add(nuke.String_Knob("flf_version", "version"))
-        k.setValue(VERSION)
-        k.setVisible(False)
+        for k, v in ((nuke.String_Knob("flf_version", "version"), VERSION), (nuke.Double_Knob("flf_probe", "probe"), .5)):
+            add(k)
+            k.setValue(v)
+            k.setVisible(False)
+        code = CALLBACK.replace("{}   # __DEFAULTS__", repr(defaults)).replace("{}   # __SECTIONS__", repr(sections))
 
         with g:
             for param, target in link.items():
@@ -675,14 +765,14 @@ def create(old=None):
             dot = "+".join("%s*%s" % q for q in zip(v, d))
             size = "sqrt(%s)*sqrt(%s)" % ("+".join("%s*%s" % (q, q) for q in v), "+".join("%s*%s" % (q, q) for q in d))
             g["ang%d" % i].setExpression("on%d > 0.5 ? degrees(acos(max(-1, min(1, -(%s)/max(%s, 0.000001))))) : 0" % (i, dot, size))
-        g["knobChanged"].setValue(CALLBACK)
+        g["knobChanged"].setValue(code)
         for i, n in enumerate([bg, cams[0] if cams else None] + axes):
             if n is not None:
                 g.setInput(i, n)
         if old:
             _copy_settings(old, g)
         ns = {}
-        exec(CALLBACK.rsplit("\nflf_main(", 1)[0], ns)
+        exec(code.rsplit("\nflf_main(", 1)[0], ns)
         ns["flf_main"](g, "relink")
         return g
     except Exception:
