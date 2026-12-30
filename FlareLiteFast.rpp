@@ -1,0 +1,726 @@
+// Flare Lite Fast - 3D driven headlight flare. Linear light, additive.
+// Radii are in thousandths of the image width.
+kernel FlareLiteFast : ImageComputationKernel<ePixelWise>
+{
+  Image<eRead, eAccessRandom, eEdgeClamped> src;   // alpha = occlusion (1 = hidden)
+  Image<eWrite> dst;
+
+  param:
+    float Width;
+    float Height;
+    float PA;
+    float Focal;
+    float HAp;
+    float WinTX;
+    float WinTY;
+    float WinSX;
+    float WinSY;
+    float M00;
+    float M01;
+    float M02;
+    float M10;
+    float M11;
+    float M12;
+    float M20;
+    float M21;
+    float M22;
+    float CTX;
+    float CTY;
+    float CTZ;
+    float On0;
+    float P0X;
+    float P0Y;
+    float P0Z;
+    float D0X;
+    float D0Y;
+    float D0Z;
+    float Gain0;
+    float Col0R;
+    float Col0G;
+    float Col0B;
+    float On1;
+    float P1X;
+    float P1Y;
+    float P1Z;
+    float D1X;
+    float D1Y;
+    float D1Z;
+    float Gain1;
+    float Col1R;
+    float Col1G;
+    float Col1B;
+    float On2;
+    float P2X;
+    float P2Y;
+    float P2Z;
+    float D2X;
+    float D2Y;
+    float D2Z;
+    float Gain2;
+    float Col2R;
+    float Col2G;
+    float Col2B;
+    float On3;
+    float P3X;
+    float P3Y;
+    float P3Z;
+    float D3X;
+    float D3Y;
+    float D3Z;
+    float Gain3;
+    float Col3R;
+    float Col3G;
+    float Col3B;
+    float Master;
+    float Size;
+    float UseBeam;
+    float BeamWidth;
+    float BeamFull;
+    float RedGain;
+    float RedCore;
+    float RedRad;
+    float RedGlow;
+    float RedGlowRad;
+    float RedBeam;
+    float BeamLeak;
+    float DistRef;
+    float CenX;
+    float CenY;
+    float MaskOn;
+    float MaskRad;
+    float CoreGain;
+    float CoreRad;
+    float GlowGain;
+    float GlowRad;
+    float GlowR;
+    float GlowG;
+    float GlowB;
+    float VeilGain;
+    float VeilRad;
+    float BlGain;
+    float BlLen;
+    float RayGain;
+    float RayLen;
+    float RayNum;
+    float RayThin;
+    float RayRnd;
+    float RaySeed;
+    float RayRot;
+    float StGain;
+    float StLenUp;
+    float StLenDn;
+    float StThin;
+    float StAng;
+    float ArGain;
+    float ArPos;
+    float ArRad;
+    float ArWidth;
+    float ArDisp;
+    float ArBreak;
+    float ArFib;
+    float ArSeed;
+    float ArRot;
+    float GhCat;
+    float GhGain;
+    float GhSize;
+    float GhBlades;
+    float GhSoft;
+    float GhChroma;
+    float View;
+    float GP0;
+    float GS0;
+    float GG0;
+    float GT0;
+    float GC0R;
+    float GC0G;
+    float GC0B;
+    float GP1;
+    float GS1;
+    float GG1;
+    float GT1;
+    float GC1R;
+    float GC1G;
+    float GC1B;
+    float GP2;
+    float GS2;
+    float GG2;
+    float GT2;
+    float GC2R;
+    float GC2G;
+    float GC2B;
+    float GP3;
+    float GS3;
+    float GG3;
+    float GT3;
+    float GC3R;
+    float GC3G;
+    float GC3B;
+    float GP4;
+    float GS4;
+    float GG4;
+    float GT4;
+    float GC4R;
+    float GC4G;
+    float GC4B;
+    float GP5;
+    float GS5;
+    float GG5;
+    float GT5;
+    float GC5R;
+    float GC5G;
+    float GC5B;
+
+  void define() {
+    defineParam(Width, "Width", 1920.0f);
+    defineParam(Height, "Height", 1080.0f);
+    defineParam(PA, "PA", 1.0f);
+    defineParam(Focal, "Focal", 50.0f);
+    defineParam(HAp, "HAp", 24.576f);
+    defineParam(WinTX, "WinTX", 0.0f);
+    defineParam(WinTY, "WinTY", 0.0f);
+    defineParam(WinSX, "WinSX", 1.0f);
+    defineParam(WinSY, "WinSY", 1.0f);
+    defineParam(M00, "M00", 1.0f);
+    defineParam(M01, "M01", 0.0f);
+    defineParam(M02, "M02", 0.0f);
+    defineParam(M10, "M10", 0.0f);
+    defineParam(M11, "M11", 1.0f);
+    defineParam(M12, "M12", 0.0f);
+    defineParam(M20, "M20", 0.0f);
+    defineParam(M21, "M21", 0.0f);
+    defineParam(M22, "M22", 1.0f);
+    defineParam(CTX, "CTX", 0.0f);
+    defineParam(CTY, "CTY", 0.0f);
+    defineParam(CTZ, "CTZ", 0.0f);
+    defineParam(On0, "On0", 0.0f);
+    defineParam(P0X, "P0X", 0.0f);
+    defineParam(P0Y, "P0Y", 0.0f);
+    defineParam(P0Z, "P0Z", 0.0f);
+    defineParam(D0X, "D0X", 0.0f);
+    defineParam(D0Y, "D0Y", 0.0f);
+    defineParam(D0Z, "D0Z", 0.0f);
+    defineParam(Gain0, "Gain0", 1.0f);
+    defineParam(Col0R, "Col0R", 1.0f);
+    defineParam(Col0G, "Col0G", 1.0f);
+    defineParam(Col0B, "Col0B", 1.0f);
+    defineParam(On1, "On1", 0.0f);
+    defineParam(P1X, "P1X", 0.0f);
+    defineParam(P1Y, "P1Y", 0.0f);
+    defineParam(P1Z, "P1Z", 0.0f);
+    defineParam(D1X, "D1X", 0.0f);
+    defineParam(D1Y, "D1Y", 0.0f);
+    defineParam(D1Z, "D1Z", 0.0f);
+    defineParam(Gain1, "Gain1", 1.0f);
+    defineParam(Col1R, "Col1R", 1.0f);
+    defineParam(Col1G, "Col1G", 1.0f);
+    defineParam(Col1B, "Col1B", 1.0f);
+    defineParam(On2, "On2", 0.0f);
+    defineParam(P2X, "P2X", 0.0f);
+    defineParam(P2Y, "P2Y", 0.0f);
+    defineParam(P2Z, "P2Z", 0.0f);
+    defineParam(D2X, "D2X", 0.0f);
+    defineParam(D2Y, "D2Y", 0.0f);
+    defineParam(D2Z, "D2Z", 0.0f);
+    defineParam(Gain2, "Gain2", 1.0f);
+    defineParam(Col2R, "Col2R", 1.0f);
+    defineParam(Col2G, "Col2G", 1.0f);
+    defineParam(Col2B, "Col2B", 1.0f);
+    defineParam(On3, "On3", 0.0f);
+    defineParam(P3X, "P3X", 0.0f);
+    defineParam(P3Y, "P3Y", 0.0f);
+    defineParam(P3Z, "P3Z", 0.0f);
+    defineParam(D3X, "D3X", 0.0f);
+    defineParam(D3Y, "D3Y", 0.0f);
+    defineParam(D3Z, "D3Z", 0.0f);
+    defineParam(Gain3, "Gain3", 1.0f);
+    defineParam(Col3R, "Col3R", 1.0f);
+    defineParam(Col3G, "Col3G", 1.0f);
+    defineParam(Col3B, "Col3B", 1.0f);
+    defineParam(Master, "Master", 1.0f);
+    defineParam(Size, "Size", 1.0f);
+    defineParam(UseBeam, "UseBeam", 1.0f);
+    defineParam(BeamWidth, "BeamWidth", 30.0f);
+    defineParam(BeamFull, "BeamFull", 0.0f);
+    defineParam(RedGain, "RedGain", 1.0f);
+    defineParam(RedCore, "RedCore", 9.0f);
+    defineParam(RedRad, "RedRad", 3.0f);
+    defineParam(RedGlow, "RedGlow", 0.2f);
+    defineParam(RedGlowRad, "RedGlowRad", 2.5f);
+    defineParam(RedBeam, "RedBeam", 70.0f);
+    defineParam(BeamLeak, "BeamLeak", 0.01f);
+    defineParam(DistRef, "DistRef", 0.0f);
+    defineParam(CenX, "CenX", 0.0f);
+    defineParam(CenY, "CenY", 0.0f);
+    defineParam(MaskOn, "MaskOn", 0.0f);
+    defineParam(MaskRad, "MaskRad", 5.0f);
+    defineParam(CoreGain, "CoreGain", 20.0f);
+    defineParam(CoreRad, "CoreRad", 4.6f);
+    defineParam(GlowGain, "GlowGain", 3.0f);
+    defineParam(GlowRad, "GlowRad", 6.0f);
+    defineParam(GlowR, "GlowR", 0.7f);
+    defineParam(GlowG, "GlowG", 1.0f);
+    defineParam(GlowB, "GlowB", 1.45f);
+    defineParam(VeilGain, "VeilGain", 0.001f);
+    defineParam(VeilRad, "VeilRad", 180.0f);
+    defineParam(BlGain, "BlGain", 0.0f);
+    defineParam(BlLen, "BlLen", 45.0f);
+    defineParam(RayGain, "RayGain", 1.1f);
+    defineParam(RayLen, "RayLen", 6.0f);
+    defineParam(RayNum, "RayNum", 24.0f);
+    defineParam(RayThin, "RayThin", 0.32f);
+    defineParam(RayRnd, "RayRnd", 0.6f);
+    defineParam(RaySeed, "RaySeed", 3.0f);
+    defineParam(RayRot, "RayRot", 0.0f);
+    defineParam(StGain, "StGain", 0.35f);
+    defineParam(StLenUp, "StLenUp", 8.0f);
+    defineParam(StLenDn, "StLenDn", 16.0f);
+    defineParam(StThin, "StThin", 1.1f);
+    defineParam(StAng, "StAng", -5.0f);
+    defineParam(ArGain, "ArGain", 0.0f);
+    defineParam(ArPos, "ArPos", -0.14f);
+    defineParam(ArRad, "ArRad", 165.0f);
+    defineParam(ArWidth, "ArWidth", 8.0f);
+    defineParam(ArDisp, "ArDisp", 17.0f);
+    defineParam(ArBreak, "ArBreak", 0.6f);
+    defineParam(ArFib, "ArFib", 0.35f);
+    defineParam(ArSeed, "ArSeed", 2.0f);
+    defineParam(ArRot, "ArRot", 0.0f);
+    defineParam(GhCat, "GhCat", 0.4f);
+    defineParam(GhGain, "GhGain", 1.0f);
+    defineParam(GhSize, "GhSize", 1.0f);
+    defineParam(GhBlades, "GhBlades", 8.0f);
+    defineParam(GhSoft, "GhSoft", 1.1f);
+    defineParam(GhChroma, "GhChroma", 0.06f);
+    defineParam(View, "View", 0.0f);
+    defineParam(GP0, "GP0", -1.2f);
+    defineParam(GS0, "GS0", 7.0f);
+    defineParam(GG0, "GG0", 0.003f);
+    defineParam(GT0, "GT0", 0.0f);
+    defineParam(GC0R, "GC0R", 1.0f);
+    defineParam(GC0G, "GC0G", 0.25f);
+    defineParam(GC0B, "GC0B", 0.7f);
+    defineParam(GP1, "GP1", 2.3f);
+    defineParam(GS1, "GS1", 6.0f);
+    defineParam(GG1, "GG1", 0.006f);
+    defineParam(GT1, "GT1", 0.0f);
+    defineParam(GC1R, "GC1R", 0.1f);
+    defineParam(GC1G, "GC1G", 0.9f);
+    defineParam(GC1B, "GC1B", 1.0f);
+    defineParam(GP2, "GP2", 0.5f);
+    defineParam(GS2, "GS2", 4.0f);
+    defineParam(GG2, "GG2", 0.0f);
+    defineParam(GT2, "GT2", 0.0f);
+    defineParam(GC2R, "GC2R", 1.0f);
+    defineParam(GC2G, "GC2G", 0.7f);
+    defineParam(GC2B, "GC2B", 0.4f);
+    defineParam(GP3, "GP3", -0.6f);
+    defineParam(GS3, "GS3", 12.0f);
+    defineParam(GG3, "GG3", 0.0f);
+    defineParam(GT3, "GT3", 0.0f);
+    defineParam(GC3R, "GC3R", 0.4f);
+    defineParam(GC3G, "GC3G", 0.6f);
+    defineParam(GC3B, "GC3B", 1.0f);
+    defineParam(GP4, "GP4", 1.5f);
+    defineParam(GS4, "GS4", 9.0f);
+    defineParam(GG4, "GG4", 0.0f);
+    defineParam(GT4, "GT4", 0.0f);
+    defineParam(GC4R, "GC4R", 0.5f);
+    defineParam(GC4G, "GC4G", 1.0f);
+    defineParam(GC4B, "GC4B", 0.6f);
+    defineParam(GP5, "GP5", -2.0f);
+    defineParam(GS5, "GS5", 22.0f);
+    defineParam(GG5, "GG5", 0.0f);
+    defineParam(GT5, "GT5", 0.0f);
+    defineParam(GC5R, "GC5R", 0.7f);
+    defineParam(GC5G, "GC5G", 0.5f);
+    defineParam(GC5B, "GC5B", 1.0f);
+  }
+
+  local:
+    float lx[4];
+    float ly[4];
+    float lr[4];
+    float lg[4];
+    float lb[4];
+    float lval[4];
+    float lface[4];
+    float gPos[6];
+    float gSize[6];
+    float gGain[6];
+    float gRing[6];
+    float lsize[4];
+    float gR[6];
+    float gG[6];
+    float gB[6];
+    float unit;
+    float cx;
+    float cy;
+
+  float hash1(float n) {
+    // no sin(): it gives different patterns on GPU and CPU
+    float v = n * 0.1031f;
+    v = v - floor(v);
+    v = v * (v + 33.33f);
+    v = v * (v + v);
+    return v - floor(v);
+  }
+
+  // 1 when the lamp looks straight at the camera, falling with the angle
+  float beamAt(float vx, float vy, float vz, float dist, float dx, float dy, float dz, float full, float width) {
+    float dl = sqrt(dx * dx + dy * dy + dz * dz);
+    if (UseBeam < 0.5f || dl < 0.000001f || dist < 0.000001f) return 1.0f;
+    float ca = -(vx * dx + vy * dy + vz * dz) / (dl * dist);
+    ca = min(1.0f, max(-1.0f, ca));
+    float ang = max(0.0f, acos(ca) * 57.29578f - full) / max(width, 0.01f);
+    return (1.0f - BeamLeak) * exp(-ang * ang) + BeamLeak * max(0.0f, ca);
+  }
+
+  void init() {
+    unit = 1000.0f / max(Width, 1.0f) / max(Size, 0.001f);
+    cx = Width * (0.5f + CenX);
+    cy = Height * (0.5f + CenY);
+    // world -> camera (general 3x3 inverse, tolerates scaled rigs)
+    float a0 = M11 * M22 - M12 * M21;
+    float a1 = M02 * M21 - M01 * M22;
+    float a2 = M01 * M12 - M02 * M11;
+    float b0 = M12 * M20 - M10 * M22;
+    float b1 = M00 * M22 - M02 * M20;
+    float b2 = M02 * M10 - M00 * M12;
+    float c0 = M10 * M21 - M11 * M20;
+    float c1 = M01 * M20 - M00 * M21;
+    float c2 = M00 * M11 - M01 * M10;
+    float det = M00 * a0 + M01 * b0 + M02 * c0;
+    float zoom = 2.0f * Focal / max(HAp, 0.0001f);
+
+    lval[0] = 0.0f;
+    lsize[0] = 1.0f;
+    lface[0] = 0.0f;
+    lx[0] = -100000.0f;
+    ly[0] = -100000.0f;
+    lr[0] = Col0R;
+    lg[0] = Col0G;
+    lb[0] = Col0B;
+    if (On0 > 0.5f && fabs(det) > 0.000000000001f) {
+      float vx = P0X - CTX;
+      float vy = P0Y - CTY;
+      float vz = P0Z - CTZ;
+      float X = (a0 * vx + a1 * vy + a2 * vz) / det;
+      float Y = (b0 * vx + b1 * vy + b2 * vz) / det;
+      float Z = (c0 * vx + c1 * vy + c2 * vz) / det;
+      if (Z < -0.0001f) {
+        float nx = (zoom * X / (-Z) - WinTX) / max(WinSX, 0.0001f);
+        float ny = (zoom * Y / (-Z) - WinTY) / max(WinSY, 0.0001f);
+        lx[0] = Width * 0.5f + nx * Width * 0.5f;
+        ly[0] = Height * 0.5f + ny * Width * 0.5f * PA;
+        float dist = sqrt(vx * vx + vy * vy + vz * vz);
+        float beam = beamAt(vx, vy, vz, dist, D0X, D0Y, D0Z, BeamFull, BeamWidth);
+        float df = 1.0f;
+        if (DistRef > 0.0f) df = (DistRef * DistRef) / max(dist * dist, 0.000001f);
+        lsize[0] = sqrt(df);
+        lface[0] = beam;
+        lval[0] = Master * Gain0 * beam * df;
+      }
+    }
+
+    lval[1] = 0.0f;
+    lsize[1] = 1.0f;
+    lface[1] = 0.0f;
+    lx[1] = -100000.0f;
+    ly[1] = -100000.0f;
+    lr[1] = Col1R;
+    lg[1] = Col1G;
+    lb[1] = Col1B;
+    if (On1 > 0.5f && fabs(det) > 0.000000000001f) {
+      float vx = P1X - CTX;
+      float vy = P1Y - CTY;
+      float vz = P1Z - CTZ;
+      float X = (a0 * vx + a1 * vy + a2 * vz) / det;
+      float Y = (b0 * vx + b1 * vy + b2 * vz) / det;
+      float Z = (c0 * vx + c1 * vy + c2 * vz) / det;
+      if (Z < -0.0001f) {
+        float nx = (zoom * X / (-Z) - WinTX) / max(WinSX, 0.0001f);
+        float ny = (zoom * Y / (-Z) - WinTY) / max(WinSY, 0.0001f);
+        lx[1] = Width * 0.5f + nx * Width * 0.5f;
+        ly[1] = Height * 0.5f + ny * Width * 0.5f * PA;
+        float dist = sqrt(vx * vx + vy * vy + vz * vz);
+        float beam = beamAt(vx, vy, vz, dist, D1X, D1Y, D1Z, BeamFull, BeamWidth);
+        float df = 1.0f;
+        if (DistRef > 0.0f) df = (DistRef * DistRef) / max(dist * dist, 0.000001f);
+        lsize[1] = sqrt(df);
+        lface[1] = beam;
+        lval[1] = Master * Gain1 * beam * df;
+      }
+    }
+
+    lval[2] = 0.0f;
+    lsize[2] = 1.0f;
+    lface[2] = 0.0f;
+    lx[2] = -100000.0f;
+    ly[2] = -100000.0f;
+    lr[2] = Col2R;
+    lg[2] = Col2G;
+    lb[2] = Col2B;
+    if (On2 > 0.5f && fabs(det) > 0.000000000001f) {
+      float vx = P2X - CTX;
+      float vy = P2Y - CTY;
+      float vz = P2Z - CTZ;
+      float X = (a0 * vx + a1 * vy + a2 * vz) / det;
+      float Y = (b0 * vx + b1 * vy + b2 * vz) / det;
+      float Z = (c0 * vx + c1 * vy + c2 * vz) / det;
+      if (Z < -0.0001f) {
+        float nx = (zoom * X / (-Z) - WinTX) / max(WinSX, 0.0001f);
+        float ny = (zoom * Y / (-Z) - WinTY) / max(WinSY, 0.0001f);
+        lx[2] = Width * 0.5f + nx * Width * 0.5f;
+        ly[2] = Height * 0.5f + ny * Width * 0.5f * PA;
+        float dist = sqrt(vx * vx + vy * vy + vz * vz);
+        float beam = beamAt(vx, vy, vz, dist, D2X, D2Y, D2Z, 0.0f, RedBeam);
+        float df = 1.0f;
+        if (DistRef > 0.0f) df = (DistRef * DistRef) / max(dist * dist, 0.000001f);
+        lsize[2] = sqrt(df);
+        lface[2] = beam;
+        lval[2] = RedGain * Gain2 * beam * df;
+      }
+    }
+
+    lval[3] = 0.0f;
+    lsize[3] = 1.0f;
+    lface[3] = 0.0f;
+    lx[3] = -100000.0f;
+    ly[3] = -100000.0f;
+    lr[3] = Col3R;
+    lg[3] = Col3G;
+    lb[3] = Col3B;
+    if (On3 > 0.5f && fabs(det) > 0.000000000001f) {
+      float vx = P3X - CTX;
+      float vy = P3Y - CTY;
+      float vz = P3Z - CTZ;
+      float X = (a0 * vx + a1 * vy + a2 * vz) / det;
+      float Y = (b0 * vx + b1 * vy + b2 * vz) / det;
+      float Z = (c0 * vx + c1 * vy + c2 * vz) / det;
+      if (Z < -0.0001f) {
+        float nx = (zoom * X / (-Z) - WinTX) / max(WinSX, 0.0001f);
+        float ny = (zoom * Y / (-Z) - WinTY) / max(WinSY, 0.0001f);
+        lx[3] = Width * 0.5f + nx * Width * 0.5f;
+        ly[3] = Height * 0.5f + ny * Width * 0.5f * PA;
+        float dist = sqrt(vx * vx + vy * vy + vz * vz);
+        float beam = beamAt(vx, vy, vz, dist, D3X, D3Y, D3Z, 0.0f, RedBeam);
+        float df = 1.0f;
+        if (DistRef > 0.0f) df = (DistRef * DistRef) / max(dist * dist, 0.000001f);
+        lsize[3] = sqrt(df);
+        lface[3] = beam;
+        lval[3] = RedGain * Gain3 * beam * df;
+      }
+    }
+
+    gPos[0] = GP0; gSize[0] = GS0; gGain[0] = GG0; gRing[0] = GT0; gR[0] = GC0R; gG[0] = GC0G; gB[0] = GC0B;
+    gPos[1] = GP1; gSize[1] = GS1; gGain[1] = GG1; gRing[1] = GT1; gR[1] = GC1R; gG[1] = GC1G; gB[1] = GC1B;
+    gPos[2] = GP2; gSize[2] = GS2; gGain[2] = GG2; gRing[2] = GT2; gR[2] = GC2R; gG[2] = GC2G; gB[2] = GC2B;
+    gPos[3] = GP3; gSize[3] = GS3; gGain[3] = GG3; gRing[3] = GT3; gR[3] = GC3R; gG[3] = GC3G; gB[3] = GC3B;
+    gPos[4] = GP4; gSize[4] = GS4; gGain[4] = GG4; gRing[4] = GT4; gR[4] = GC4R; gG[4] = GC4G; gB[4] = GC4B;
+    gPos[5] = GP5; gSize[5] = GS5; gGain[5] = GG5; gRing[5] = GT5; gR[5] = GC5R; gG[5] = GC5G; gB[5] = GC5B;
+  }
+
+  // Rays with random length and brightness, continuous around the circle
+  float rays(float ang, float r, float num, float seed) {
+    float n = max(3.0f, floor(num + 0.5f));
+    float u = (ang / 6.2831853f + 0.5f) * n;
+    float id = floor(u);
+    float s = 0.0f;
+    for (int j = -1; j <= 1; j++) {
+      float c = id + (float)j;
+      float w = c - n * floor(c / n);
+      float h1 = hash1(w + seed * 17.0f);
+      float h2 = hash1(w + seed * 31.0f + 5.0f);
+      float h3 = hash1(w + seed * 47.0f + 9.0f);
+      float d = (u - c - 0.5f - (h1 - 0.5f) * 0.7f * RayRnd) / max(RayThin, 0.02f);
+      float len = RayLen * (1.0f + (h2 - 0.5f) * 1.5f * RayRnd);
+      s += exp(-d * d) * (1.0f - h3 * RayRnd * 0.8f) * exp(-r / max(len, 0.01f));
+    }
+    return s;
+  }
+
+  // smooth looping noise around the circle
+  float ringNoise(float ang, float n, float seed) {
+    float u = (ang / 6.2831853f + 0.5f) * n;
+    float id = floor(u);
+    float t = u - id;
+    t = t * t * (3.0f - 2.0f * t);
+    float a = hash1(id - n * floor(id / n) + seed * 13.0f);
+    float b = hash1(id + 1.0f - n * floor((id + 1.0f) / n) + seed * 13.0f);
+    return a + (b - a) * t;
+  }
+
+  float bell(float x) {
+    return exp(-x * x);
+  }
+
+  // normalised ghost radius: 0 centre, 1 edge. (ux, uy) = radial direction, sq = cat eye squash
+  float ghostQ(float dx, float dy, float rad, float ux, float uy, float sq) {
+    float al = (dx * ux + dy * uy) / max(sq, 0.1f);
+    float ac = -dx * uy + dy * ux;
+    float n = max(3.0f, floor(GhBlades + 0.5f));
+    float sec = 6.2831853f / n;
+    float a = atan2(ac, al) + 0.3f;
+    a = a - sec * floor(a / sec) - sec * 0.5f;
+    return sqrt(al * al + ac * ac) * cos(a) / cos(sec * 0.5f) / max(rad, 0.001f);
+  }
+
+  float ghostEdge(float q, float e) {
+    float t = min(1.0f, max(0.0f, (1.0f + e * 0.5f - q) / e));
+    return t * t * (3.0f - 2.0f * t) * (0.7f + 0.3f * min(q * q, 1.0f));
+  }
+
+  // coating interference bands measured on the reference: core, purple, olive, red rim
+  float band(float q, float c0, float c1, float c2, float c3) {
+    float v = c3;
+    if (q < 0.22f) v = c0;
+    else if (q < 0.48f) v = c0 + (c1 - c0) * (q - 0.22f) / 0.26f;
+    else if (q < 0.70f) v = c1 + (c2 - c1) * (q - 0.48f) / 0.22f;
+    else if (q < 0.90f) v = c2 + (c3 - c2) * (q - 0.70f) / 0.20f;
+    return v * min(1.0f, max(0.0f, (1.10f - q) / 0.20f));
+  }
+
+  float visible(int i) {
+    if (MaskOn < 0.5f) return 1.0f;
+    if (lx[i] < 0.0f || ly[i] < 0.0f || lx[i] >= Width || ly[i] >= Height) return 1.0f;
+    float s = 0.0f;
+    float rad = MaskRad * Width / 1000.0f;
+    for (int k = 0; k < 13; k++) {
+      float fk = (float)k;
+      float rr = rad * sqrt(fk / 12.0f);
+      int sx = (int)(lx[i] + cos(fk * 2.399963f) * rr);
+      int sy = (int)(ly[i] + sin(fk * 2.399963f) * rr);
+      sx = min((int)Width - 1, max(0, sx));
+      sy = min((int)Height - 1, max(0, sy));
+      s += min(1.0f, max(0.0f, (float)src(sx, sy, 3)));
+    }
+    return 1.0f - s / 13.0f;
+  }
+
+  void process(int2 pos) {
+    float px = (float)pos.x + 0.5f;
+    float py = (float)pos.y + 0.5f;
+    float R = 0.0f;
+    float G = 0.0f;
+    float B = 0.0f;
+
+    for (int i = 0; i < 4; i++) {
+      if (View > 2.5f) {
+        // volume only: the flare is hidden
+      }
+      else if (View > 1.5f) {
+        // guides: green = facing camera, red = facing away
+        float gx = fabs(px - lx[i]) * unit * Size;
+        float gy = fabs(py - ly[i]) * unit * Size;
+        if ((gx < 0.7f && gy < 12.0f) || (gy < 0.7f && gx < 12.0f)) {
+          R += 1.0f - lface[i];
+          G += lface[i];
+        }
+      }
+      else if (i > 1) {
+        // tail lights: small disc and halo only
+        if (lval[i] > 0.0000001f) {
+          float dx = (px - lx[i]) * unit;
+          float dy = (py - ly[i]) * unit / max(PA, 0.01f);
+          float r = sqrt(dx * dx + dy * dy);
+          float c = r / max(RedRad * lsize[i], 0.01f);
+          float g = r / max(RedGlowRad, 0.01f);
+          float t = lval[i] * visible(i) * (RedCore * exp(-c * c * c * c) + RedGlow / pow(1.0f + g * g, 1.12f));
+          R += t * lr[i];
+          G += t * lg[i];
+          B += t * lb[i];
+        }
+      }
+      else if (lval[i] > 0.0000001f) {
+        float dx = (px - lx[i]) * unit;
+        float dy = (py - ly[i]) * unit / max(PA, 0.01f);
+        float r = sqrt(dx * dx + dy * dy);
+        float v = lval[i] * visible(i);
+
+        float cr = max(CoreRad * lsize[i], 0.01f);
+        float c = r / cr;
+        float core = CoreGain * exp(-c * c);
+        // widened by the lamp disc, keeping the same tail
+        float g0 = max(GlowRad, 0.01f);
+        float g1 = sqrt(g0 * g0 + 0.5f * cr * cr);
+        float g = r / g1;
+        float glow = GlowGain * pow(g0 / g1, 2.24f) / pow(1.0f + g * g, 1.12f);
+        float w = r / max(VeilRad, 0.01f);
+        glow += VeilGain / (1.0f + w * w);
+        if (BlGain > 0.0f) glow += BlGain * exp(-r / max(BlLen, 0.1f));
+
+        float ang = atan2(dy, dx) + RayRot * 0.01745329f;
+        ang = ang - 6.2831853f * floor((ang + 3.1415927f) / 6.2831853f);
+        float ry = 0.0f;
+        if (RayGain > 0.0f && r < RayLen * 14.0f) ry = RayGain * (rays(ang, r, RayNum, RaySeed) + 0.6f * rays(ang, r, RayNum * 1.7f, RaySeed + 11.0f));
+
+        float sa = StAng * 0.01745329f;
+        float along = -dx * sin(sa) + dy * cos(sa);
+        float perp = dx * cos(sa) + dy * sin(sa);
+        float sl = StLenDn;
+        if (along > 0.0f) sl = StLenUp;
+        float sp = perp / max(StThin, 0.01f);
+        float st = StGain * exp(-sp * sp) * exp(-fabs(along) / max(sl, 0.01f));
+
+        float soft = glow + ry + st;
+        float fr = core + soft * GlowR;
+        float fg = core + soft * GlowG;
+        float fb = core + soft * GlowB;
+
+        // rainbow ring: red outside, blue inside
+        if (ArGain > 0.0f) {
+          float ax = (px - cx - (lx[i] - cx) * ArPos) * unit;
+          float ay = (py - cy - (ly[i] - cy) * ArPos) * unit / max(PA, 0.01f);
+          float ar = sqrt(ax * ax + ay * ay);
+          float wd = max(ArWidth, 0.1f);
+          if (fabs(ar - ArRad + ArDisp * 0.5f) < ArDisp + wd * 4.0f) {
+            float aa = atan2(ay, ax) + ArRot * 0.01745329f;
+            aa = aa - 6.2831853f * floor((aa + 3.1415927f) / 6.2831853f);
+            float gap = ringNoise(aa, 7.0f, ArSeed);
+            float fib = ringNoise(aa, 220.0f, ArSeed + 3.0f) * 0.6f + ringNoise(aa, 90.0f, ArSeed + 7.0f) * 0.4f;
+            float am = ArGain * (1.0f - ArBreak + ArBreak * 2.0f * gap * gap) * (1.0f - ArFib + ArFib * 2.0f * fib);
+            fr += am * bell((ar - ArRad) / wd);
+            fg += am * 0.85f * bell((ar - ArRad + ArDisp * 0.5f) / wd);
+            fb += am * 0.95f * bell((ar - ArRad + ArDisp) / wd);
+          }
+        }
+
+        if (GhGain > 0.0f) {
+          for (int k = 0; k < 6; k++) {
+            if (gGain[k] > 0.0f) {
+              float ox = (lx[i] - cx) * gPos[k];
+              float oy = (ly[i] - cy) * gPos[k];
+              float hx = (px - cx - ox) * unit;
+              float hy = (py - cy - oy) * unit / max(PA, 0.01f);
+              float s = gSize[k] * GhSize;
+              if (hx * hx + hy * hy < s * s * 5.0f) {
+                float od = sqrt(ox * ox + oy * oy);
+                float ux = 1.0f;
+                float uy = 0.0f;
+                if (od > 0.001f) {
+                  ux = ox / od;
+                  uy = oy / od;
+                }
+                float sq = 1.0f - GhCat * min(1.0f, od * 2.0f / max(Width, 1.0f));
+                float gg = gGain[k] * GhGain;
+                float q = ghostQ(hx, hy, s, ux, uy, sq);
+                float e = max(0.02f, GhSoft);
+                float t = gRing[k];
+                fr += gg * ((1.0f - t) * gR[k] * ghostEdge(q / (1.0f + GhChroma), e) + t * band(q, 0.39f, 0.46f, 0.53f, 0.99f));
+                fg += gg * ((1.0f - t) * gG[k] * ghostEdge(q, e) + t * band(q, 0.92f, 0.06f, 0.33f, 0.15f));
+                fb += gg * ((1.0f - t) * gB[k] * ghostEdge(q / max(0.1f, 1.0f - GhChroma), e) + t * band(q, 1.70f, 0.62f, 0.29f, 0.23f));
+              }
+            }
+          }
+        }
+        R += v * fr * lr[i];
+        G += v * fg * lg[i];
+        B += v * fb * lb[i];
+      }
+    }
+    dst(0) = R;
+    dst(1) = G;
+    dst(2) = B;
+    dst(3) = 0.0f;
+  }
+};

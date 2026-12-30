@@ -1,0 +1,298 @@
+// Flare Lite Fast - volumetric headlight beams.
+// Single scattering, raymarched with equiangular sampling. Distances in metres.
+kernel FlareLiteFastVol : ImageComputationKernel<ePixelWise>
+{
+  Image<eRead, eAccessRandom, eEdgeClamped> src;   // alpha = depth
+  Image<eWrite> dst;
+
+  param:
+    float Width;
+    float Height;
+    float PA;
+    float Focal;
+    float HAp;
+    float WinTX;
+    float WinTY;
+    float WinSX;
+    float WinSY;
+    float M00;
+    float M01;
+    float M02;
+    float M10;
+    float M11;
+    float M12;
+    float M20;
+    float M21;
+    float M22;
+    float CTX;
+    float CTY;
+    float CTZ;
+    float On0;
+    float P0X;
+    float P0Y;
+    float P0Z;
+    float D0X;
+    float D0Y;
+    float D0Z;
+    float Gain0;
+    float Col0R;
+    float Col0G;
+    float Col0B;
+    float On1;
+    float P1X;
+    float P1Y;
+    float P1Z;
+    float D1X;
+    float D1Y;
+    float D1Z;
+    float Gain1;
+    float Col1R;
+    float Col1G;
+    float Col1B;
+    float VolGain;
+    float TintR;
+    float TintG;
+    float TintB;
+    float UPM;
+    float Dens;
+    float Cone;
+    float Spill;
+    float LampR;
+    float Aniso;
+    float NAmt;
+    float NSize;
+    float NSharp;
+    float WindX;
+    float WindY;
+    float WindZ;
+    float Time;
+    float Steps;
+    float Jit;
+    float DepthOn;
+    float DepthMode;
+    float MaxDist;
+
+  void define() {
+    defineParam(Width, "Width", 1920.0f);
+    defineParam(Height, "Height", 1080.0f);
+    defineParam(PA, "PA", 1.0f);
+    defineParam(Focal, "Focal", 50.0f);
+    defineParam(HAp, "HAp", 24.576f);
+    defineParam(WinTX, "WinTX", 0.0f);
+    defineParam(WinTY, "WinTY", 0.0f);
+    defineParam(WinSX, "WinSX", 1.0f);
+    defineParam(WinSY, "WinSY", 1.0f);
+    defineParam(M00, "M00", 1.0f);
+    defineParam(M01, "M01", 0.0f);
+    defineParam(M02, "M02", 0.0f);
+    defineParam(M10, "M10", 0.0f);
+    defineParam(M11, "M11", 1.0f);
+    defineParam(M12, "M12", 0.0f);
+    defineParam(M20, "M20", 0.0f);
+    defineParam(M21, "M21", 0.0f);
+    defineParam(M22, "M22", 1.0f);
+    defineParam(CTX, "CTX", 0.0f);
+    defineParam(CTY, "CTY", 0.0f);
+    defineParam(CTZ, "CTZ", 0.0f);
+    defineParam(On0, "On0", 0.0f);
+    defineParam(P0X, "P0X", 0.0f);
+    defineParam(P0Y, "P0Y", 0.0f);
+    defineParam(P0Z, "P0Z", 0.0f);
+    defineParam(D0X, "D0X", 0.0f);
+    defineParam(D0Y, "D0Y", 0.0f);
+    defineParam(D0Z, "D0Z", 0.0f);
+    defineParam(Gain0, "Gain0", 1.0f);
+    defineParam(Col0R, "Col0R", 1.0f);
+    defineParam(Col0G, "Col0G", 1.0f);
+    defineParam(Col0B, "Col0B", 1.0f);
+    defineParam(On1, "On1", 0.0f);
+    defineParam(P1X, "P1X", 0.0f);
+    defineParam(P1Y, "P1Y", 0.0f);
+    defineParam(P1Z, "P1Z", 0.0f);
+    defineParam(D1X, "D1X", 0.0f);
+    defineParam(D1Y, "D1Y", 0.0f);
+    defineParam(D1Z, "D1Z", 0.0f);
+    defineParam(Gain1, "Gain1", 1.0f);
+    defineParam(Col1R, "Col1R", 1.0f);
+    defineParam(Col1G, "Col1G", 1.0f);
+    defineParam(Col1B, "Col1B", 1.0f);
+    defineParam(VolGain, "VolGain", 5.0f);
+    defineParam(TintR, "TintR", 0.8f);
+    defineParam(TintG, "TintG", 1.0f);
+    defineParam(TintB, "TintB", 1.25f);
+    defineParam(UPM, "UPM", 100.0f);
+    defineParam(Dens, "Dens", 0.04f);
+    defineParam(Cone, "Cone", 13.0f);
+    defineParam(Spill, "Spill", 0.02f);
+    defineParam(LampR, "LampR", 0.09f);
+    defineParam(Aniso, "Aniso", 0.55f);
+    defineParam(NAmt, "NAmt", 0.7f);
+    defineParam(NSize, "NSize", 1.2f);
+    defineParam(NSharp, "NSharp", 1.6f);
+    defineParam(WindX, "WindX", 0.4f);
+    defineParam(WindY, "WindY", 0.1f);
+    defineParam(WindZ, "WindZ", 0.0f);
+    defineParam(Time, "Time", 0.0f);
+    defineParam(Steps, "Steps", 24.0f);
+    defineParam(Jit, "Jit", 0.5f);
+    defineParam(DepthOn, "DepthOn", 0.0f);
+    defineParam(DepthMode, "DepthMode", 0.0f);
+    defineParam(MaxDist, "MaxDist", 150.0f);
+  }
+
+  float fr(float x) {
+    return x - floor(x);
+  }
+
+  float hash3(float x, float y, float z) {
+    float a = fr(x * 0.1031f);
+    float b = fr(y * 0.1031f);
+    float c = fr(z * 0.1031f);
+    float d = a * (c + 31.32f) + b * (b + 31.32f) + c * (a + 31.32f);
+    a += d;
+    b += d;
+    c += d;
+    return fr((a + b) * c);
+  }
+
+  float mixf(float a, float b, float t) {
+    return a + (b - a) * t;
+  }
+
+  float noise3(float x, float y, float z) {
+    float ix = floor(x);
+    float iy = floor(y);
+    float iz = floor(z);
+    float tx = x - ix;
+    float ty = y - iy;
+    float tz = z - iz;
+    tx = tx * tx * (3.0f - 2.0f * tx);
+    ty = ty * ty * (3.0f - 2.0f * ty);
+    tz = tz * tz * (3.0f - 2.0f * tz);
+    float a = mixf(hash3(ix, iy, iz), hash3(ix + 1.0f, iy, iz), tx);
+    float b = mixf(hash3(ix, iy + 1.0f, iz), hash3(ix + 1.0f, iy + 1.0f, iz), tx);
+    float c = mixf(hash3(ix, iy, iz + 1.0f), hash3(ix + 1.0f, iy, iz + 1.0f), tx);
+    float d = mixf(hash3(ix, iy + 1.0f, iz + 1.0f), hash3(ix + 1.0f, iy + 1.0f, iz + 1.0f), tx);
+    return mixf(mixf(a, b, ty), mixf(c, d, ty), tz);
+  }
+
+  // world anchored density, average close to 1
+  float density(float x, float y, float z) {
+    if (NAmt <= 0.0f) return 1.0f;
+    float k = 1.0f / max(NSize, 0.001f);
+    float a = (x - WindX * Time) * k + 100.0f;
+    float b = (y - WindY * Time) * k + 100.0f;
+    float c = (z - WindZ * Time) * k + 100.0f;
+    // each octave drifts at its own speed, so the shapes evolve
+    float n = 0.55f * noise3(a, b, c);
+    n += 0.29f * noise3(a * 2.03f + 17.0f, b * 2.03f + 0.15f * Time, c * 2.03f + 5.0f);
+    n += 0.16f * noise3(a * 4.11f + 31.0f, b * 4.11f + 0.35f * Time, c * 4.11f + 11.0f);
+    n = pow(max(0.0f, 2.0f * n), max(NSharp * 2.0f, 0.1f));
+    return max(0.0f, 1.0f - NAmt + NAmt * n);
+  }
+
+  float marchBeam(float ox, float oy, float oz, float rx, float ry, float rz, float tmax,
+                  float px, float py, float pz, float dx, float dy, float dz, float jit) {
+    float dl = sqrt(dx * dx + dy * dy + dz * dz);
+    if (dl < 0.000001f) return 0.0f;
+    float ax = dx / dl;
+    float ay = dy / dl;
+    float az = dz / dl;
+    float cone = max(Cone, 0.5f) * 0.01745329f;
+    // virtual apex behind the glass, so the beam leaves the lamp with its real width
+    float back = LampR / tan(cone);
+    float qx = px - ax * back;
+    float qy = py - ay * back;
+    float qz = pz - az * back;
+    float tc = (qx - ox) * rx + (qy - oy) * ry + (qz - oz) * rz;
+    float hx = ox + rx * tc - qx;
+    float hy = oy + ry * tc - qy;
+    float hz = oz + rz * tc - qz;
+    float h = sqrt(hx * hx + hy * hy + hz * hz) + 0.001f;
+    float th0 = atan2(0.0f - tc, h);
+    float th1 = atan2(tmax - tc, h);
+    int n = (int)(max(4.0f, min(256.0f, Steps)));
+    float dth = (th1 - th0) / (float)n;
+    float sum = 0.0f;
+    float gg = Aniso * Aniso;
+    for (int i = 0; i < n; i++) {
+      float s = h * tan(th0 + ((float)i + jit) * dth);
+      float t = tc + s;
+      float x = ox + rx * t;
+      float y = oy + ry * t;
+      float z = oz + rz * t;
+      float vx = x - qx;
+      float vy = y - qy;
+      float vz = z - qz;
+      float r2 = vx * vx + vy * vy + vz * vz + 0.000001f;
+      float r = sqrt(r2);
+      float al = vx * ax + vy * ay + vz * az;
+      if (al > back) {
+        float an = acos(min(1.0f, al / r)) / cone;
+        float inten = exp(-an * an) + Spill * al / r;
+        if (inten > 0.0005f) {
+          // Henyey-Greenstein: cos between light travel and direction to camera
+          float cs = -(vx * rx + vy * ry + vz * rz) / r;
+          float ph = (1.0f - gg) / pow(max(0.0001f, 1.0f + gg - 2.0f * Aniso * cs), 1.5f);
+          float tr = exp(-Dens * (max(0.0f, r - back) + t));
+          // equiangular weight: (h^2 + s^2) / h * dth, times 1 / r^2
+          sum += inten * ph * tr * density(x, y, z) * (h * h + s * s) / r2;
+        }
+      }
+    }
+    return sum * dth / h * Dens;
+  }
+
+  void process(int2 pos) {
+    float nx = ((float)pos.x + 0.5f - Width * 0.5f) / (Width * 0.5f);
+    float ny = ((float)pos.y + 0.5f - Height * 0.5f) / (Width * 0.5f * PA);
+    float zoom = 2.0f * Focal / max(HAp, 0.0001f);
+    float X = (nx * WinSX + WinTX) / zoom;
+    float Y = (ny * WinSY + WinTY) / zoom;
+    float len = sqrt(X * X + Y * Y + 1.0f);
+    float rx = M00 * X + M01 * Y - M02;
+    float ry = M10 * X + M11 * Y - M12;
+    float rz = M20 * X + M21 * Y - M22;
+    float rl = max(0.000001f, sqrt(rx * rx + ry * ry + rz * rz));
+    rx /= rl;
+    ry /= rl;
+    rz /= rl;
+    float ox = CTX / UPM;
+    float oy = CTY / UPM;
+    float oz = CTZ / UPM;
+
+    float tmax = max(MaxDist, 0.1f);
+    if (DepthOn > 0.5f) {
+      float d = fabs((float)src(pos.x, pos.y, 3));
+      if (d > 0.0f) {
+        if (DepthMode > 0.5f && DepthMode < 1.5f) d = 1.0f / d;
+        if (DepthMode < 1.5f) d = d * len;
+        tmax = min(tmax, d / UPM);
+      }
+    }
+    float jit = 0.5f + Jit * (hash3((float)pos.x, (float)pos.y, 7.0f + floor(Time * 97.0f)) - 0.5f);
+
+    float R = 0.0f;
+    float G = 0.0f;
+    float B = 0.0f;
+
+    if (On0 > 0.5f && Gain0 > 0.0f) {
+      float v = marchBeam(ox, oy, oz, rx, ry, rz, tmax, P0X / UPM, P0Y / UPM, P0Z / UPM, D0X, D0Y, D0Z, jit) * Gain0 * VolGain;
+      R += v * Col0R;
+      G += v * Col0G;
+      B += v * Col0B;
+    }
+
+    if (On1 > 0.5f && Gain1 > 0.0f) {
+      float v = marchBeam(ox, oy, oz, rx, ry, rz, tmax, P1X / UPM, P1Y / UPM, P1Z / UPM, D1X, D1Y, D1Z, jit) * Gain1 * VolGain;
+      R += v * Col1R;
+      G += v * Col1G;
+      B += v * Col1B;
+    }
+
+    dst(0) = R * TintR;
+    dst(1) = G * TintG;
+    dst(2) = B * TintB;
+    dst(3) = 0.0f;
+  }
+};
