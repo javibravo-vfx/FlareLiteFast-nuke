@@ -4,7 +4,7 @@ The node is a plain Group: it is saved in the .nk and doesn't need this file to 
 import os
 import nuke
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 REPO_URL = "https://github.com/javibravo-vfx/FlareLiteFast-nuke"
 KOFI_URL = "https://ko-fi.com/R6R51FQ52H"
 SIGN = "<font color='#808080' size='2'>Flare Lite Fast %s &middot; Javi Bravo</font>"
@@ -93,9 +93,15 @@ def flf_main(g, event):
             msg = [] if ok else msg[:1]
         g["status"].setValue("   |   ".join(msg))
         g["status"].setVisible(bool(msg))
-    FAR = dict(master=1, core_rad=4.6, glow_gain=3, veil_gain=.001, bl_gain=0, bl_len=45, ray_gain=1.1, ray_len=6,
-                 st_gain=.35, tint=(.7, 1, 1.45), ar_gain=0, gh_gain=1, gh_blades=8, gh_cat=.4,
+    FAR = dict(master=1, beam=30, leak=.01, cen_y=0, core_rad=4.6, glow_gain=3, glow_rad=6, veil_gain=.001, veil_rad=180, bl_gain=0, bl_len=45, ray_gain=1.1, ray_len=6, ray_num=24, ray_thin=.32,
+                 st_gain=.35, tint=(.7, 1, 1.45), ar_gain=0, ar_grow=0, gh_gain=1, gh_blades=8, gh_cat=.4,
                  gh0_pos=-1.2, gh0_size=7, gh0_gain=.003, gh0_ring=0, gh1_gain=.006)
+    # fitted to linear plates of real headlights: this is also what a new node starts with
+    MEASURED = dict(master=1, beam=16, leak=.03, cen_y=-.028, core_rad=6, glow_gain=34, glow_rad=6, veil_gain=.18, veil_rad=66,
+                    bl_gain=0, bl_len=45, ray_gain=1, ray_len=11, ray_num=36, ray_thin=.22, st_gain=0, tint=(1.08, 1, .95),
+                    ar_gain=.018, ar_rad=-9, ar_grow=1.17, ar_width=9, ar_disp=20, ar_pos=0, ar_break=.6, ar_fib=.35,
+                    ar_seed=10, ar_rot=-50, gh_gain=1, gh_blades=18, gh_cat=.55,
+                    gh0_pos=-1.62, gh0_size=20, gh0_gain=.06, gh0_ring=1, gh1_gain=0)
     PRESETS = {
         1: FAR,
         2: dict(FAR, master=12, core_rad=8, glow_gain=.6, veil_gain=.0004, bl_gain=.2, bl_len=41, ray_gain=.03, ray_len=18,
@@ -104,6 +110,7 @@ def flf_main(g, event):
                 gh0_pos=-1.48, gh0_size=27, gh0_gain=.009, gh0_ring=1, gh1_gain=0),
         3: dict(FAR, glow_gain=1, veil_gain=.0004, ray_gain=.35, ray_len=5, st_gain=.08, gh_gain=.5),
         4: dict(FAR, glow_gain=8, veil_gain=.005, ray_gain=2.6, ray_len=10, st_gain=.8, gh_gain=2.5),
+        5: MEASURED,
     }
     DEFAULTS = {}   # __DEFAULTS__
     SECTIONS = {}   # __SECTIONS__
@@ -222,25 +229,26 @@ else:
 # name, label, value, min, max, kernel parameter, tooltip
 LOOK = [
     ("Core", [("core_gain", "Intensity", 20, 0, 100, "CoreGain", "The lamp's disc. Set it to 0 if the render already has the light on."),
-              ("core_rad", "Radius", 4.6, 0, 30, "CoreRad", "In thousandths of the image width.")]),
-    ("Glow and Veil", [("glow_gain", "Glow", 3, 0, 10, "GlowGain", ""), ("glow_rad", "Glow radius", 6, 0, 50, "GlowRad", ""),
-                     ("veil_gain", "Veil", .001, 0, .05, "VeilGain", "Wide haze that lifts the blacks."),
-                     ("veil_rad", "Veil radius", 180, 10, 600, "VeilRad", ""),
+              ("core_rad", "Radius", 6, 0, 30, "CoreRad", "In thousandths of the image width.")]),
+    ("Glow and Veil", [("glow_gain", "Glow", 34, 0, 100, "GlowGain", "Its shape was measured on real headlights: it keeps falling with the square of the distance to the lamp."), ("glow_rad", "Glow radius", 6, 0, 50, "GlowRad", ""),
+                     ("veil_gain", "Veil", .18, 0, .5, "VeilGain", "Wide haze that lifts the blacks."),
+                     ("veil_rad", "Veil radius", 66, 10, 600, "VeilRad", ""),
                      ("bl_gain", "Bloom", 0, 0, 2, "BlGain", "Large soft blob of a lamp that is close and facing the camera."),
                      ("bl_len", "Bloom size", 45, 1, 300, "BlLen", "")]),
-    ("Starburst", [("ray_gain", "Intensity", 1.1, 0, 6, "RayGain", ""), ("ray_len", "Length", 6, 0, 60, "RayLen", ""),
-                   ("ray_num", "Rays", 24, 3, 80, "RayNum", ""), ("ray_thin", "Thickness", .32, .02, 1, "RayThin", ""),
+    ("Starburst", [("ray_gain", "Intensity", 1, 0, 6, "RayGain", ""), ("ray_len", "Length", 11, 0, 60, "RayLen", ""),
+                   ("ray_num", "Rays", 36, 3, 80, "RayNum", ""), ("ray_thin", "Thickness", .22, .02, 1, "RayThin", ""),
                    ("ray_rnd", "Randomness", .6, 0, 1, "RayRnd", ""), ("ray_seed", "Seed", 3, 0, 50, "RaySeed", ""),
                    ("ray_rot", "Rotation", 0, -180, 180, "RayRot", "")]),
-    ("Streak", [("st_gain", "Intensity", .35, 0, 4, "StGain", ""), ("st_up", "Length up", 8, 0, 200, "StLenUp", ""),
+    ("Streak", [("st_gain", "Intensity", 0, 0, 4, "StGain", ""), ("st_up", "Length up", 8, 0, 200, "StLenUp", ""),
                 ("st_dn", "Length down", 16, 0, 200, "StLenDn", ""), ("st_thin", "Thickness", 1.1, .1, 10, "StThin", ""),
                 ("st_ang", "Angle", -5, -180, 180, "StAng", "0 = vertical. 90 = horizontal, anamorphic style.")]),
-    ("Rainbow Ring", [("ar_gain", "Intensity", 0, 0, .05, "ArGain", "Close-up reference: 0.0045 with the flare intensity at 12."),
-                      ("ar_rad", "Radius", 165, 5, 600, "ArRad", ""), ("ar_width", "Thickness", 8, .5, 60, "ArWidth", ""),
-                      ("ar_disp", "Color spread", 17, 0, 80, "ArDisp", "Distance between blue (inside) and red (outside)."),
-                      ("ar_pos", "Position", -.14, -2, 2, "ArPos", "1 = on the lamp, 0 = optical center, negative = opposite side."),
-                      ("ar_break", "Breakup", .95, 0, 1, "ArBreak", "0 = full ring. Higher = parts of it fade out."),
-                      ("ar_fib", "Fibers", .45, 0, 1, "ArFib", ""), ("ar_seed", "Seed", 10, 0, 50, "ArSeed", "Changes where it breaks."),
+    ("Rainbow Ring", [("ar_gain", "Intensity", .018, 0, .05, "ArGain", ""),
+                      ("ar_rad", "Base radius", -9, -50, 600, "ArRad", "Radius with the lamp on the optical center."),
+                      ("ar_grow", "Grow off center", 1.17, 0, 3, "ArGrow", "How much the ring opens as the lamp moves away from the optical center. Around 1 the ring passes next to the lamp, as on real plates. 0 = fixed size."), ("ar_width", "Thickness", 9, .5, 60, "ArWidth", ""),
+                      ("ar_disp", "Color spread", 20, 0, 80, "ArDisp", "Distance between blue (inside) and red (outside)."),
+                      ("ar_pos", "Position", 0, -2, 2, "ArPos", "1 = on the lamp, 0 = optical center, negative = opposite side."),
+                      ("ar_break", "Breakup", .6, 0, 1, "ArBreak", "0 = full ring. Higher = parts of it fade out."),
+                      ("ar_fib", "Fibers", .35, 0, 1, "ArFib", ""), ("ar_seed", "Seed", 10, 0, 50, "ArSeed", "Changes where it breaks."),
                       ("ar_rot", "Rotation", -50, -180, 180, "ArRot", "")]),
 ]
 VOL = [
@@ -261,7 +269,7 @@ VOL = [
     ("Quality", [("vol_steps", "Steps", 24, 4, 128, "Steps", "More = cleaner and slower."),
                  ("vol_jit", "Dither", .5, 0, 1, "Jit", "Breaks up banding with grain. Lower it if you raise the steps.")]),
 ]
-GHOSTS = [(-1.2, 7, .003, (1, .25, .7)), (2.3, 6, .006, (.1, .9, 1)), (.5, 4, 0, (1, .7, .4)),
+GHOSTS = [(-1.62, 20, .06, (1, .25, .7)), (2.3, 6, 0, (.1, .9, 1)), (.5, 4, 0, (1, .7, .4)),
           (-.6, 12, 0, (.4, .6, 1)), (1.5, 9, 0, (.5, 1, .6)), (-2.0, 22, 0, (.7, .5, 1))]
 
 
@@ -423,6 +431,8 @@ def _copy_settings(old, new):
                 b.setValue(a.getValue())
         except Exception as e:
             print("Flare Lite Fast: couldn't copy %s: %s" % (name, e))
+    if "ar_grow" not in old.knobs():
+        new["ar_grow"].setValue(0)   # before 0.7.0 the ring had a fixed size
     try:
         new.setXYpos(old.xpos() + 120, old.ypos())
     except Exception:
@@ -559,7 +569,7 @@ def create(old=None):
         line()
         add(nuke.Enumeration_Knob("view", "View", ["Comp", "Flare only", "Guides", "Volume only"]),
             "Guides: green cross = the light points at the camera, red = it doesn't.")
-        add(nuke.Enumeration_Knob("preset", "Preset", ["-", "Far headlights", "Close headlights (ring)", "Soft headlights", "Burst"]),
+        add(nuke.Enumeration_Knob("preset", "Preset", ["-", "Far headlights", "Close headlights (ring)", "Soft headlights", "Burst", "Measured headlights"]),
             "A starting point for the look. The volumetric light isn't changed.")
         add(nuke.PyScript_Knob("reset_all", "Reset All", RESET_ALL), "Every control of the node back to its default. Connections don't change.")
         add(nuke.PyScript_Knob("relink", "Reload Camera and Lights", RELINK), "Reads the camera and the Axis nodes again.", False)
@@ -612,8 +622,8 @@ def create(old=None):
         line()
         dbl("beam_full", "Full up to (degrees)", 0, 0, 90, "BeamFull", "Up to this angle the flare stays at 100%.")
         add(nuke.PyScript_Knob("peak", "Peak on This Frame", PEAK), "Go to the frame where it has to burst and press this.")
-        dbl("beam", "Falloff (degrees)", 30, .5, 90, "BeamWidth", "Degrees it takes to drop to 37% past the full part. Smaller = shorter burst.")
-        dbl("leak", "Side leak", .01, 0, 1, "BeamLeak", "What is left outside the beam. It is 0 from 90 degrees on.")
+        dbl("beam", "Falloff (degrees)", 16, .5, 90, "BeamWidth", "Degrees it takes to drop to 37% past the full part. Smaller = shorter burst.")
+        dbl("leak", "Side leak", .03, 0, 1, "BeamLeak", "What is left outside the beam. It is 0 from 90 degrees on.")
         dbl("dist_ref", "Reference distance", 0, 0, 100, "DistRef", "0 = off. Otherwise the intensity falls with the square of the distance and is 1 at this distance. The lamp's disc also grows as it gets closer.")
         end("g_beam")
         line()
@@ -627,26 +637,26 @@ def create(old=None):
                 dbl(name, text, v, lo, hi, param, tip)
             if gi == 1:
                 line()
-                color("tint", "Color", (.7, 1, 1.45), ["Glow"], None, "Also of the starburst and the streak.")
+                color("tint", "Color", (1.08, 1, .95), ["Glow"], None, "Also of the starburst and the streak.")
             end("g_look%d" % gi)
 
         begin("g_ghosts", "Ghosts")
         dbl("gh_gain", "Intensity", 1, 0, 10, "GhGain")
         dbl("gh_size", "Size", 1, .1, 5, "GhSize")
-        dbl("gh_blades", "Iris blades", 8, 3, 18, "GhBlades")
+        dbl("gh_blades", "Iris blades", 18, 3, 18, "GhBlades")
         dbl("gh_soft", "Softness", 1.1, .02, 2, "GhSoft")
         dbl("gh_chroma", "Aberration", .06, 0, .5, "GhChroma")
-        dbl("gh_cat", "Cat's eye", .4, 0, 1, "GhCat", "Squashes them more the farther they are from the center.")
+        dbl("gh_cat", "Cat's eye", .55, 0, 1, "GhCat", "Squashes them more the farther they are from the center.")
         line()
         dbl("cen_x", "Optical center X", 0, -.5, .5, "CenX", "Offset of the lens center if the plate was reframed (fraction of the width).")
-        dbl("cen_y", "Optical center Y", 0, -.5, .5, "CenY", "Fraction of the height.")
+        dbl("cen_y", "Optical center Y", -.028, -.5, .5, "CenY", "Fraction of the height. The default was measured on real plates; set it to 0 for a centered lens.")
         for i, (p, s, gg, col) in enumerate(GHOSTS):
             line()
             title("t_gh%d" % i, "Ghost %d" % (i + 1))
             dbl("gh%d_gain" % i, "Intensity", gg, 0, .05, "GG%d" % i)
             dbl("gh%d_pos" % i, "Position", p, -4, 4, "GP%d" % i, "1 = on the light, 0 = center, negative = opposite side.")
             dbl("gh%d_size" % i, "Size", s, 0, 80, "GS%d" % i)
-            dbl("gh%d_ring" % i, "Color rings", 0, 0, 1, "GT%d" % i, "1 = blue, purple and red rings, as in the close-up reference. 0 = the color below.")
+            dbl("gh%d_ring" % i, "Color rings", 1 if i == 0 else 0, 0, 1, "GT%d" % i, "1 = blue, purple and red rings, as in the close-up reference. 0 = the color below.")
             color("gh%d_col" % i, "Color", col, ["GC%d" % i])
         end("g_ghosts")
         line()

@@ -1,5 +1,13 @@
 # Changelog — Flare Lite Fast
 
+## 0.7.0
+- **New look measured on linear plates of real headlights** (ACEScg). It is what a new node starts with, and it is also the
+  **Measured headlights** preset: halo shape and color, starburst, ring, ghosts, optical center and burst by angle
+- **The rainbow ring opens and closes**: on real lenses it is centered on the optical axis and passes next to the lamp, so it
+  shrinks as the lamp crosses the center of the frame. New control **Grow off center** (0 = fixed size, as before)
+- The ghost with a blue center and a red rim is on by default, one per headlight
+- The previous presets look the same as before. Nodes updated from an older version keep their look
+
 ## 0.6.0
 - **Everything in English**: panel, tooltips, messages, menus and input names
 - **Panel reorganized** in tabs (Flare, Volumetric, 3D Data, About) with dividers; every element folds away
