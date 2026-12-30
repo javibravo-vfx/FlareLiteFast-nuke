@@ -4,7 +4,7 @@ El nodo creado es un Group comun: queda guardado en el .nk y no necesita este ar
 import os
 import nuke
 
-VERSION = "0.4.2"
+VERSION = "0.5.0"
 REPO_URL = "https://github.com/javibravo-vfx/FlareLiteFast-nuke"
 KOFI_URL = "https://ko-fi.com/R6R51FQ52H"
 SIGN = "<font color='#808080' size='2'>Flare Lite Fast %s &middot; Javi Bravo</font>"
@@ -104,6 +104,13 @@ def flf_main(g, event):
         3: dict(LEJOS, glow_gain=1, veil_gain=.0004, ray_gain=.35, ray_len=5, st_gain=.08, gh_gain=.5),
         4: dict(LEJOS, glow_gain=8, veil_gain=.005, ray_gain=2.6, ray_len=10, st_gain=.8, gh_gain=2.5),
     }
+    def flf_preset(only):
+        for n, v in PRESETS.get(int(g["preset"].getValue()), {}).items():
+            if only is not None and n not in only:
+                continue
+            g[n].clearAnimated()
+            for i, x in enumerate(v if isinstance(v, tuple) else (v,)):
+                g[n].setValue(x, i)
     if event == "showPanel" and "ver_info" in g.knobs():
         try:
             import flare_lite_fast
@@ -115,9 +122,9 @@ def flf_main(g, event):
     if event in ("inputChange", "forward", "red_forward", "relink"):
         flf_relink(g)
     elif event == "preset":
-        for n, v in PRESETS.get(int(g["preset"].getValue()), {}).items():
-            for i, x in enumerate(v if isinstance(v, tuple) else (v,)):
-                g[n].setValue(x, i)
+        flf_preset(None)
+    elif event.startswith("preset_only:"):
+        flf_preset(event.split(":", 1)[1].split(","))
 flf_main(nuke.thisNode(), nuke.thisKnob().name() if nuke.thisKnob() else "")
 '''
 
@@ -162,6 +169,21 @@ n.setInput(%d, None)
 ns = {}
 exec(n["knobChanged"].value().rsplit("\\nflf_main(", 1)[0], ns)
 ns["flf_main"](n, "relink")"""
+
+# Vuelve una lista de ajustes a sus valores: los del preset elegido o, sin preset, los de fabrica.
+RESET = """n = nuke.thisNode()
+values = %r
+for k, v in values.items():
+    n[k].clearAnimated()
+    n[k].fromScript(v)
+ns = {}
+exec(n["knobChanged"].value().rsplit("\\nflf_main(", 1)[0], ns)
+ns["flf_main"](n, "preset_only:" + ",".join(values))
+ns["flf_main"](n, "relink")"""
+
+RESET_ALL = """if nuke.ask("Volver todos los ajustes a los valores de fabrica?\\n\\nLas conexiones no cambian. Se puede deshacer con Ctrl+Z."):
+    nuke.thisNode()["preset"].setValue(0)
+""" + "    " + RESET.replace("\n", "\n    ")
 
 PEAK = """n = nuke.thisNode()
 a = [n["ang%d" % i].value() for i in range(2) if n["on%d" % i].value() > .5]
@@ -431,12 +453,16 @@ def create(old=None):
             if nuke.GUI:
                 nuke.message(text)
 
+        section, everything = [], []        # ajustes de la seccion abierta / de todo el nodo
+
         def add(k, tip="", nl=True):
             if tip:
                 k.setTooltip(tip)
             if not nl:
                 k.clearFlag(nuke.STARTLINE)
             g.addKnob(k)
+            if k.name() in LOOK_KNOBS:
+                section.append(k)
             return k
 
         def dbl(name, label, v, lo, hi, param=None, tip="", nl=True):
@@ -448,10 +474,18 @@ def create(old=None):
                 link[param] = name
 
         def begin(name, label, closed=False):
+            everything.extend(section)
+            del section[:]
             k = nuke.Tab_Knob(name, label, nuke.TABBEGINCLOSEDGROUP if closed else nuke.TABBEGINGROUP)
             g.addKnob(k)
 
         def end(name):
+            if section:
+                defaults = {k.name(): k.toScript() for k in section}
+                add(nuke.PyScript_Knob("reset_" + name, "Resetear seccion", RESET % defaults),
+                    "Vuelve esta seccion a los valores del preset elegido o, sin preset, a los de fabrica.")
+                everything.extend(section)
+                del section[:]
             g.addKnob(nuke.Tab_Knob(name + "_end", "", nuke.TABENDGROUP))
 
         add(nuke.Tab_Knob("flare", "Flare Lite Fast"))
@@ -461,6 +495,7 @@ def create(old=None):
             "Guias: cruz verde = la optica apunta a camara, roja = no.")
         add(nuke.Enumeration_Knob("preset", "preset", ["-", "Faro lejos", "Faro cerca (aro)", "Faro suave", "Fogonazo"]), nl=False)
         add(nuke.PyScript_Knob("relink", "Reconectar", RELINK), "Vuelve a leer la camara y los Axis.", False)
+        add(nuke.PyScript_Knob("reset_all", "Resetear todo", ""), "Vuelve todos los ajustes a los valores de fabrica. Las conexiones no cambian.")
         begin("g_in", "Conexiones")
         for i, label, tip in SLOTS:
             add(nuke.Text_Knob("in_txt%d" % i, label, "-"), tip)
@@ -598,6 +633,7 @@ def create(old=None):
         dbl("mask_on", "mascara conectada", 0, 0, 1, "MaskOn")
         end("g_3d")
 
+        g["reset_all"].setValue(RESET_ALL % {k.name(): k.toScript() for k in everything})
         add(nuke.Tab_Knob("about", "Acerca de"))
         add(nuke.Text_Knob("about_text", "", "<b>Flare Lite Fast %s</b><br>Flares de faros y luz volumetrica guiados por la camara 3D."
                            "<br>Creado por Javi Bravo.<br><br>El nodo guarda su propio codigo en el script: instalar una version"

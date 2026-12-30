@@ -1,5 +1,10 @@
 # Changelog — Flare Lite Fast
 
+## 0.5.0
+- **Resetear seccion** at the end of every section: back to the chosen preset's values or, without a preset, to the factory
+  ones. Animation on those controls is removed; connections aren't touched
+- **Resetear todo** at the top: the whole node back to factory values (asks first)
+
 ## 0.4.2
 - **Fixed a dark, noisy hole behind each headlight** in the volumetric beams, seen when the lamp points away from the camera.
   The beams are also cleaner with the same number of steps
