@@ -26,6 +26,7 @@ jobs:
           import json, re
           m = json.load(open("addon.json"))
           assert m["host"] == "nuke" and re.fullmatch(r"\d+\.\d+\.\d+", m["version"])
+          assert 'VERSION = "%s"' % m["version"] in open("flare_lite_fast.py").read()
           for k in ("FlareLiteFast", "FlareLiteFastVol"):
               s = open(k + ".rpp", encoding="ascii").read()
               names = re.findall(r'defineParam\((\w+), "(\w+)"', s)

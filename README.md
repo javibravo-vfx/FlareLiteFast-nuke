@@ -28,11 +28,11 @@ Select the plate, the camera and the Axis nodes, press **Tab** and type *Flare L
 | `MASK` | alpha of what covers the lights (1 = hidden) |
 | `DEPTH` | depth pass (`depth.Z`), so objects cover the volumetric beam |
 
-1. **ver › guias** shows a cross on each lamp: green when it points at the camera, red when it doesn't. If it is the other way round, change **el haz sale por**.
+1. **ver › guias** shows a cross on each lamp: green when it points at the camera, red when it doesn't. If the beam comes out the wrong way, change **los faros apuntan a** (top of the panel).
 2. On the frame where it has to burst, press **Maximo en este cuadro**. **caida** sets how fast it fades as the lamp turns.
 3. **Luz volumetrica › activar** adds the beams. Set the real distance between the headlights: it gives the scale of the scene.
 
-To update a node made with an older version, select only that node and create a new one: it takes its inputs and settings.
+A node keeps its own code in the script, so installing a new version doesn't change the ones you already have. Update them with **Lite Fast › Actualizar nodos de Flare Lite Fast** (the selected ones, or all), or from the node's **Acerca de** tab.
 
 ## What is physical and what isn't
 

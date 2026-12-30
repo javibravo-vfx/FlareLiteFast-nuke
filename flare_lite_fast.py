@@ -4,6 +4,10 @@ El nodo creado es un Group comun: queda guardado en el .nk y no necesita este ar
 import os
 import nuke
 
+VERSION = "0.4.0"
+REPO_URL = "https://github.com/javibravo-vfx/FlareLiteFast-nuke"
+KOFI_URL = "https://ko-fi.com/R6R51FQ52H"
+SIGN = "<font color='#808080' size='2'>Flare Lite Fast %s &middot; Javi Bravo</font>"
 KERNEL = "FlareLiteFast"
 KERNEL_VOL = "FlareLiteFastVol"
 INPUTS = ["FARO_1", "FARO_2", "ROJA_1", "ROJA_2"]
@@ -61,7 +65,12 @@ def flf_main(g, event):
                 if col is None:
                     flf_const(g["dir%d" % i], [0, 0, 0])   # visible desde todos lados
                 else:
-                    flf_link(g["dir%d" % i], [sign + m + str(r * 4 + col) for r in range(3)])
+                    fwd = [sign + m + str(r * 4 + col) for r in range(3)]
+                    if i < 2 and "aim_v" in g.knobs():
+                        up, side = {2: (1, 0), 1: (2, 0), 0: (2, 1)}[col]
+                        fwd = ["(%s)*cos(radians(aim_v))*cos(radians(aim_h))+%s%d*sin(radians(aim_v))+%s%d*sin(radians(aim_h))*cos(radians(aim_v))"
+                               % (fwd[r], m, r * 4 + up, m, r * 4 + side) for r in range(3)]
+                    flf_link(g["dir%d" % i], fwd)
                 msg.append("%s: %s" % (names[i], a.name()))
             else:
                 g["pos%d" % i].clearAnimated()
@@ -88,6 +97,14 @@ def flf_main(g, event):
         3: dict(LEJOS, glow_gain=1, veil_gain=.0004, ray_gain=.35, ray_len=5, st_gain=.08, gh_gain=.5),
         4: dict(LEJOS, glow_gain=8, veil_gain=.005, ray_gain=2.6, ray_len=10, st_gain=.8, gh_gain=2.5),
     }
+    if event == "showPanel" and "ver_info" in g.knobs():
+        try:
+            import flare_lite_fast
+            text = flare_lite_fast.version_text(g)
+        except Exception:
+            text = g["ver_info"].value()
+        if g["ver_info"].value() != text:
+            g["ver_info"].setValue(text)
     if event in ("inputChange", "forward", "red_forward", "relink"):
         flf_relink(g)
     elif event == "preset":
@@ -102,13 +119,20 @@ ns = {}
 exec(n["knobChanged"].value().rsplit("\\nflf_main(", 1)[0], ns)
 ns["flf_main"](n, "relink")"""
 
+UPGRADE = """try:
+    import flare_lite_fast
+except ImportError:
+    nuke.message("Flare Lite Fast no esta instalado en este Nuke. Instalalo desde Studio Installer.")
+else:
+    flare_lite_fast.upgrade_button(nuke.thisNode())"""
+
 PEAK = """n = nuke.thisNode()
 a = [n["ang%d" % i].value() for i in range(2) if n["on%d" % i].value() > .5]
 a = [x for x in a if x < 90]
 if a:
     n["beam_full"].setValue(round(max(a) + .05, 1))
 else:
-    nuke.message("Ningun faro mira hacia la camara en este cuadro. Revisa 'el haz sale por'.")"""
+    nuke.message("Ningun faro mira hacia la camara en este cuadro. Revisa 'los faros apuntan a'.")"""
 
 # nombre, texto, valor, min, max, parametro del kernel, ayuda
 LOOK = [
@@ -155,7 +179,7 @@ GHOSTS = [(-1.2, 7, .003, (1, .25, .7)), (2.3, 6, .006, (.1, .9, 1)), (.5, 4, 0,
           (-.6, 12, 0, (.4, .6, 1)), (1.5, 9, 0, (.5, 1, .6)), (-2.0, 22, 0, (.7, .5, 1))]
 
 
-LOOK_KNOBS = (["master", "size", "use_beam", "forward", "beam", "beam_full", "leak", "dist_ref", "tint", "gh_gain", "gh_size",
+LOOK_KNOBS = (["master", "size", "use_beam", "forward", "aim_v", "aim_h", "beam", "beam_full", "leak", "dist_ref", "tint", "gh_gain", "gh_size",
                "gh_blades", "gh_soft", "gh_chroma", "gh_cat", "cen_x", "cen_y", "mask_rad", "mb_samples", "mb_shutter"]
               + [i[0] for _, items in LOOK for i in items]
               + ["gain0", "gain1", "col0", "col1", "red_gain", "red1", "red2", "red_col", "red_core", "red_rad", "red_glow",
@@ -211,6 +235,89 @@ def _report(blink):
     return "\n".join(info)
 
 
+def _tuple(v):
+    try:
+        return tuple(int(x) for x in str(v).split("."))
+    except ValueError:
+        return (0,)
+
+
+def is_flare(n):
+    return n.Class() == "Group" and "gh0_pos" in n.knobs() and "beam" in n.knobs()
+
+
+def node_version(n):
+    """Version con la que se creo el nodo ("" = anterior a 0.4.0, no la guardaba)."""
+    return n["flf_version"].value() if "flf_version" in n.knobs() else ""
+
+
+def is_old(n):
+    return _tuple(node_version(n) or "0") < _tuple(VERSION)
+
+
+def version_text(n):
+    if is_old(n):
+        return SIGN % node_version(n) + "  <b>Hay una version mas nueva: %s</b>" % VERSION
+    return SIGN % node_version(n)
+
+
+def _parent(n):
+    path = n.fullName().rsplit(".", 1)
+    return nuke.toNode(path[0]) if len(path) > 1 else nuke.root()
+
+
+def upgrade(old):
+    """Reemplaza un nodo por uno de esta version: mismo nombre, lugar, conexiones y ajustes."""
+    name, pos = old.name(), (old.xpos(), old.ypos())
+    undo = nuke.Undo()
+    undo.begin("Actualizar " + name)
+    try:
+        with _parent(old):
+            new = create(old)
+            if new is None:                     # no compilo: el nodo viejo queda como estaba
+                return None
+            for d in old.dependent(nuke.INPUTS, forceEvaluate=False):
+                for i in range(d.inputs()):
+                    if d.input(i) is not None and d.input(i).fullName() == old.fullName():
+                        d.setInput(i, new)
+            for k in ("label", "disable", "tile_color", "view"):
+                if k in old.knobs() and k in new.knobs():
+                    new[k].fromScript(old[k].toScript())
+            nuke.delete(old)
+            new.setName(name)
+            new.setXYpos(*pos)
+            return new
+    finally:
+        undo.end()
+
+
+def upgrade_button(node):
+    """Boton del nodo. Se difiere: el nodo no puede borrarse mientras corre su propio boton."""
+    path = node.fullName()
+    if not is_old(node):
+        nuke.message("Este nodo ya es de la ultima version instalada (%s)." % VERSION)
+        return
+    if nuke.ask("Actualizar %s de %s a %s?\n\nConserva conexiones y ajustes. Se puede deshacer con Ctrl+Z." % (
+            node.name(), node_version(node) or "una version anterior", VERSION)):
+        nuke.executeDeferred(lambda: upgrade(nuke.toNode(path)))
+
+
+def upgrade_script():
+    """Menu: actualiza los nodos viejos seleccionados o, sin ninguno seleccionado, todos los del script."""
+    picked = [n for n in nuke.selectedNodes() if is_flare(n)]
+    nodes = picked or [n for n in nuke.allNodes("Group", nuke.root(), recurseGroups=True) if is_flare(n)]
+    old = [n for n in nodes if is_old(n)]
+    if not old:
+        nuke.message("No hay nodos viejos de Flare Lite Fast (%d revisados, version %s)." % (len(nodes), VERSION))
+        return
+    lines = ["%s  (%s)" % (n.fullName(), node_version(n) or "anterior a 0.4.0") for n in old]
+    if not nuke.ask("Actualizar a %s?\n\n%s\n\nConservan conexiones y ajustes. Revisa el look: "
+                    "entre versiones puede cambiar algun detalle." % (VERSION, "\n".join(lines))):
+        return
+    done = [n for n in (upgrade(nuke.toNode(q)) for q in [n.fullName() for n in old]) if n is not None]
+    nuke.message("Actualizados: %d de %d." % (len(done), len(old)))
+
+
 def _copy_settings(old, new):
     """Pasa entradas y ajustes (con animacion) de un nodo de una version anterior."""
     for i in range(8):
@@ -227,9 +334,9 @@ def _copy_settings(old, new):
         pass
 
 
-def create():
-    sel = nuke.selectedNodes()
-    old = [n for n in sel if n.Class() == "Group" and "gh0_pos" in n.knobs() and "beam" in n.knobs()]
+def create(old=None):
+    sel = [old] if old else nuke.selectedNodes()
+    old = [n for n in sel if is_flare(n)]
     old = old[0] if old else None
     if old:
         sel = []
@@ -311,11 +418,16 @@ def create():
             g.addKnob(nuke.Tab_Knob(name + "_end", "", nuke.TABENDGROUP))
 
         add(nuke.Tab_Knob("flare", "Flare Lite Fast"))
+        add(nuke.Text_Knob("ver_info", "", SIGN % VERSION))
         add(nuke.Text_Knob("status", "", "Conecta CAM y los Axis de las luces"))
         add(nuke.Enumeration_Knob("view", "ver", ["comp", "solo flare", "guias", "solo volumen"]),
             "Guias: cruz verde = la optica apunta a camara, roja = no.")
         add(nuke.Enumeration_Knob("preset", "preset", ["-", "Faro lejos", "Faro cerca (aro)", "Faro suave", "Fogonazo"]), nl=False)
         add(nuke.PyScript_Knob("relink", "Reconectar", RELINK), "Vuelve a leer la camara y los Axis.", False)
+        add(nuke.Enumeration_Knob("forward", "los faros apuntan a", ["-Z", "+Z", "+X", "-X", "+Y", "-Y"]),
+            "Eje del Axis que mira hacia adelante del vehiculo. Lo usan el haz volumetrico y el disparo del flare.")
+        dbl("aim_v", "ajuste vertical", 0, -45, 45, None, "Grados. Corrige el haz si el Axis no quedo alineado con la optica. Gira con el vehiculo.")
+        dbl("aim_h", "ajuste horizontal", 0, -45, 45, None, "Grados. Segun como este orientado el Axis, vertical y horizontal pueden quedar cambiados.")
         dbl("master", "intensidad", 1, 0, 10, "Master")
         dbl("size", "tamano", 1, .1, 5, "Size")
 
@@ -323,8 +435,6 @@ def create():
         k = add(nuke.Boolean_Knob("use_beam", "usar rotacion del Axis"), "Dispara el flare cuando la optica apunta a camara.")
         k.setValue(True)
         link["UseBeam"] = "use_beam"
-        add(nuke.Enumeration_Knob("forward", "el haz sale por", ["-Z", "+Z", "+X", "-X", "+Y", "-Y"]),
-            "Eje local del Axis que mira hacia adelante de la optica.", False)
         for i in range(2):
             dbl("ang%d" % i, "angulo faro %d" % (i + 1), 0, 0, 180, None,
                 "Solo lectura: grados entre el haz y la camara en este cuadro. 0 = apunta justo a camara.", i % 2 == 0)
@@ -444,6 +554,17 @@ def create():
         vlink["DepthOn"] = "depth_on"
         dbl("mask_on", "mascara conectada", 0, 0, 1, "MaskOn")
         end("g_3d")
+
+        add(nuke.Tab_Knob("about", "Acerca de"))
+        add(nuke.Text_Knob("about_text", "", "<b>Flare Lite Fast %s</b><br>Flares de faros y luz volumetrica guiados por la camara 3D."
+                           "<br>Creado por Javi Bravo.<br><br>El nodo guarda su propio codigo en el script: instalar una version"
+                           "<br>nueva no cambia los nodos que ya existen. Actualizalos con este boton." % VERSION))
+        add(nuke.PyScript_Knob("upgrade", "Actualizar este nodo", UPGRADE), "Lo reemplaza por la version instalada, con sus conexiones y ajustes.")
+        add(nuke.PyScript_Knob("web", "Novedades", "import webbrowser; webbrowser.open('%s/releases')" % REPO_URL))
+        add(nuke.PyScript_Knob("kofi", "Ko-fi", "import webbrowser; webbrowser.open('%s')" % KOFI_URL), "", False)
+        k = add(nuke.String_Knob("flf_version", "version"))
+        k.setValue(VERSION)
+        k.setVisible(False)
 
         with g:
             for param, target in link.items():

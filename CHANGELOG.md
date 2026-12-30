@@ -1,5 +1,14 @@
 # Changelog — Flare Lite Fast
 
+## 0.4.0
+- **los faros apuntan a** is now at the top of the panel: the Axis direction (X, Y, Z or their negatives) the light leaves by,
+  for the volumetric beams and the flare. With **ajuste vertical / horizontal** to correct the aim in degrees
+- **The node shows its version and author** at the top of its panel, and says when a newer one is installed
+- **Acerca de** tab: version, release notes and **Actualizar este nodo**, which replaces the node in place: same name,
+  connections and settings (Ctrl+Z undoes it)
+- **Lite Fast › Actualizar nodos de Flare Lite Fast** updates the selected nodes, or every old one in the script, also those
+  made before 0.4.0. A node keeps its own code in the script, so old scripts need this to get new features
+
 ## 0.3.0
 First public release.
 - **Headlight flare driven by 3D**: connect the plate, the camera and one Axis per light. It follows each lamp, bursts when it
