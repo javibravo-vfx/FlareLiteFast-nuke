@@ -4,7 +4,7 @@ The node is a plain Group: it is saved in the .nk and doesn't need this file to 
 import os
 import nuke
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 REPO_URL = "https://github.com/javibravo-vfx/FlareLiteFast-nuke"
 KOFI_URL = "https://ko-fi.com/R6R51FQ52H"
 SIGN = "<font color='#808080' size='2'>Flare Lite Fast %s &middot; Javi Bravo</font>"
@@ -93,31 +93,33 @@ def flf_main(g, event):
             msg = [] if ok else msg[:1]
         g["status"].setValue("   |   ".join(msg))
         g["status"].setVisible(bool(msg))
-    FAR = dict(master=1, beam=30, leak=.01, cen_y=0, core_rad=4.6, glow_gain=3, glow_rad=6, veil_gain=.001, veil_rad=180, bl_gain=0, bl_len=45, ray_gain=1.1, ray_len=6, ray_num=24, ray_thin=.32,
-                 st_gain=.35, tint=(.7, 1, 1.45), ar_gain=0, ar_grow=0, gh_gain=1, gh_blades=8, gh_cat=.4,
-                 gh0_pos=-1.2, gh0_size=7, gh0_gain=.003, gh0_ring=0, gh1_gain=.006)
-    # fitted to linear plates of real headlights: this is also what a new node starts with
-    MEASURED = dict(master=1, beam=16, leak=.03, cen_y=-.028, core_rad=6, glow_gain=34, glow_rad=6, veil_gain=.18, veil_rad=66,
-                    bl_gain=0, bl_len=45, ray_gain=1, ray_len=11, ray_num=36, ray_thin=.22, st_gain=0, tint=(1.08, 1, .95),
-                    ar_gain=.018, ar_rad=-9, ar_grow=1.17, ar_width=9, ar_disp=20, ar_pos=0, ar_break=.6, ar_fib=.35,
-                    ar_seed=10, ar_rot=-50, gh_gain=1, gh_blades=18, gh_cat=.55,
-                    gh0_pos=-1.62, gh0_size=20, gh0_gain=.06, gh0_ring=1, gh1_gain=0)
-    PRESETS = {
-        1: FAR,
-        2: dict(FAR, master=12, core_rad=8, glow_gain=.6, veil_gain=.0004, bl_gain=.2, bl_len=41, ray_gain=.03, ray_len=18,
-                st_gain=0, tint=(.85, 1, 1.22), ar_gain=.0045, ar_rad=165, ar_width=8, ar_disp=17, ar_pos=-.14, ar_break=.95,
-                ar_fib=.45, ar_seed=10, ar_rot=-50, gh_blades=18, gh_cat=.5,
-                gh0_pos=-1.48, gh0_size=27, gh0_gain=.009, gh0_ring=1, gh1_gain=0),
-        3: dict(FAR, glow_gain=1, veil_gain=.0004, ray_gain=.35, ray_len=5, st_gain=.08, gh_gain=.5),
-        4: dict(FAR, glow_gain=8, veil_gain=.005, ray_gain=2.6, ray_len=10, st_gain=.8, gh_gain=2.5),
-        5: MEASURED,
-    }
+    # Lens presets, measured on linear plates. The first one is what a new node starts with. They only hold what belongs to the
+    # lens: the burst by angle belongs to the lamp and to the shot.
+    OPTIMO = dict(cen_x=0, cen_y=-.028, core_rad=6, glow_gain=34, glow_rad=6, veil_gain=.18, veil_rad=66,
+                  bl_gain=0, bl_len=45, ray_gain=1, ray_len=11, ray_num=36, ray_thin=.22, st_gain=0, tint=(1.08, 1, .95),
+                  ar_gain=.018, ar_rad=-9, ar_grow=1.17, ar_width=9, ar_disp=20, ar_pos=0, ar_break=.6, ar_fib=.35,
+                  ar_seed=10, ar_rot=-50, gh_gain=1, gh_blades=18, gh_cat=.55,
+                  gh0_pos=-1.62, gh0_size=20, gh0_gain=.06, gh0_ring=1, gh1_gain=0)
+    PRESETS = {1: OPTIMO, 2: dict(OPTIMO, cen_y=0)}
     DEFAULTS = {}   # __DEFAULTS__
     SECTIONS = {}   # __SECTIONS__
     def flf_set(name, vals):
         g[name].clearAnimated()
         for i, x in enumerate(vals):
             g[name].setValue(x, i) if len(vals) > 1 else g[name].setValue(x)
+    def flf_name():
+        """Shows the lens whose values the node has, or Custom."""
+        now = 0
+        for k in sorted(PRESETS, reverse=True):
+            if all(abs(g[n].getValue(i) - x) < 1e-5 for n, v in PRESETS[k].items()
+                   for i, x in enumerate(v if isinstance(v, tuple) else (v,))):
+                now = k
+        if int(g["preset"].getValue()) != now:
+            nuke._flf_busy = True
+            try:
+                g["preset"].setValue(now)
+            finally:
+                nuke._flf_busy = False
     def flf_sliders():
         """Double-click on a slider goes back to its default. Nuke doesn't save knobs that are at their default, and
         after reopening a script it would read 0, so this is only done if ALWAYS_SAVE works here (checked on flf_probe)."""
@@ -153,20 +155,33 @@ def flf_main(g, event):
             flf_sliders()
         except Exception as e:
             print("Flare Lite Fast: slider defaults not available here: %s" % e)
-    if event in ("inputChange", "forward", "red_forward", "relink"):
+    if getattr(nuke, "_flf_busy", False):
+        return   # a preset or a reset is being applied
+    if event in OPTIMO or event == "name_preset":
+        flf_name()
+    elif event in ("inputChange", "forward", "red_forward", "relink"):
         flf_relink(g)
     elif event == "preset":
-        for n, v in PRESETS.get(int(g["preset"].getValue()), {}).items():
-            flf_set(n, v if isinstance(v, tuple) else (v,))
+        nuke._flf_busy = True
+        try:
+            for n, v in PRESETS.get(int(g["preset"].getValue()), {}).items():
+                flf_set(n, v if isinstance(v, tuple) else (v,))
+        finally:
+            nuke._flf_busy = False
     elif event.startswith("reset:"):
         what = event.split(":", 1)[1]
-        if what == "all":
-            g["preset"].setValue(0)
-        for n in (DEFAULTS if what == "all" else SECTIONS[what]):
-            flf_set(n, DEFAULTS[n])
+        nuke._flf_busy = True
+        try:
+            for n in (DEFAULTS if what == "all" else SECTIONS[what]):
+                flf_set(n, DEFAULTS[n])
+        finally:
+            nuke._flf_busy = False
+        flf_name()
         flf_relink(g)
 flf_main(nuke.thisNode(), nuke.thisKnob().name() if nuke.thisKnob() else "")
 '''
+
+LENSES = ["Custom", "Angenieux Optimo Ultra Compact 37-102mm", "Angenieux Optimo Ultra Compact 37-102mm (centered axis)"]
 
 RELINK = """n = nuke.thisNode()
 ns = {}
@@ -433,6 +448,9 @@ def _copy_settings(old, new):
             print("Flare Lite Fast: couldn't copy %s: %s" % (name, e))
     if "ar_grow" not in old.knobs():
         new["ar_grow"].setValue(0)   # before 0.7.0 the ring had a fixed size
+    ns = {}
+    exec(new["knobChanged"].value().rsplit("\nflf_main(", 1)[0], ns)
+    ns["flf_main"](new, "name_preset")
     try:
         new.setXYpos(old.xpos() + 120, old.ypos())
     except Exception:
@@ -569,8 +587,9 @@ def create(old=None):
         line()
         add(nuke.Enumeration_Knob("view", "View", ["Comp", "Flare only", "Guides", "Volume only"]),
             "Guides: green cross = the light points at the camera, red = it doesn't.")
-        add(nuke.Enumeration_Knob("preset", "Preset", ["-", "Far headlights", "Close headlights (ring)", "Soft headlights", "Burst", "Measured headlights"]),
-            "A starting point for the look. The volumetric light isn't changed.")
+        add(nuke.Enumeration_Knob("preset", "Lens", LENSES),
+            "The look of a real lens, measured on linear plates. It turns to Custom when you change it. "
+            "Centered axis: for a plate from another camera. Intensity, burst by angle and volumetric light aren't changed.")
         add(nuke.PyScript_Knob("reset_all", "Reset All", RESET_ALL), "Every control of the node back to its default. Connections don't change.")
         add(nuke.PyScript_Knob("relink", "Reload Camera and Lights", RELINK), "Reads the camera and the Axis nodes again.", False)
         line()
@@ -743,6 +762,7 @@ def create(old=None):
             add(k)
             k.setValue(v)
             k.setVisible(False)
+        g["preset"].setValue(1)
         code = CALLBACK.replace("{}   # __DEFAULTS__", repr(defaults)).replace("{}   # __SECTIONS__", repr(sections))
 
         with g:

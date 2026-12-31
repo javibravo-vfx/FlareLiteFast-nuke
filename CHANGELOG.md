@@ -1,5 +1,12 @@
 # Changelog — Flare Lite Fast
 
+## 0.8.0
+- **The preset menu is now Lens**, and it names the lens the look was measured on: **Angenieux Optimo Ultra Compact 37-102mm**.
+  There is a version with a centered optical axis, for plates from another camera
+- It turns to **Custom** when a control of the look changes, and shows the lens again if you go back to its values
+- Removed the old presets (Far, Close, Soft, Burst): they were matched by eye to graded video, not to linear plates
+- The lens no longer changes the intensity or the burst by angle, which belong to the lamp and the shot
+
 ## 0.7.0
 - **New look measured on linear plates of real headlights** (ACEScg). It is what a new node starts with, and it is also the
   **Measured headlights** preset: halo shape and color, starburst, ring, ghosts, optical center and burst by angle
