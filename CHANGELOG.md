@@ -1,5 +1,14 @@
 # Changelog — Flare Lite Fast
 
+## 0.9.0
+- **The intensity now comes out of the camera**: new **Distance** section, on by default. The flare has the brightness of the
+  measured plates for the distance and focal length of each frame, whatever the units of the scene. It needs both headlights,
+  their real spacing and the camera's real horizontal aperture
+- The section shows the distance in meters and the resulting brightness on the current frame
+- **Headlight spacing** moved there from Volumetric; its default is now 1.08 m
+- Burst by angle measured again with a 3D solve of the vehicle: falloff 10 degrees (was 16)
+- Updated nodes keep their brightness: choose the lens, or turn on **Scale with the camera**, to use it
+
 ## 0.8.0
 - **The preset menu is now Lens**, and it names the lens the look was measured on: **Angenieux Optimo Ultra Compact 37-102mm**.
   There is a version with a centered optical axis, for plates from another camera

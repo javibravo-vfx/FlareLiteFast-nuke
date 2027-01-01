@@ -240,7 +240,7 @@ kernel FlareLiteFast : ImageComputationKernel<ePixelWise>
     defineParam(Master, "Master", 1.0f);
     defineParam(Size, "Size", 1.0f);
     defineParam(UseBeam, "UseBeam", 1.0f);
-    defineParam(BeamWidth, "BeamWidth", 16.0f);
+    defineParam(BeamWidth, "BeamWidth", 10.0f);
     defineParam(BeamFull, "BeamFull", 0.0f);
     defineParam(RedGain, "RedGain", 1.0f);
     defineParam(RedCore, "RedCore", 9.0f);
@@ -248,7 +248,7 @@ kernel FlareLiteFast : ImageComputationKernel<ePixelWise>
     defineParam(RedGlow, "RedGlow", 0.2f);
     defineParam(RedGlowRad, "RedGlowRad", 2.5f);
     defineParam(RedBeam, "RedBeam", 70.0f);
-    defineParam(BeamLeak, "BeamLeak", 0.03f);
+    defineParam(BeamLeak, "BeamLeak", 0.025f);
     defineParam(DistRef, "DistRef", 0.0f);
     defineParam(CenX, "CenX", 0.0f);
     defineParam(CenY, "CenY", -0.028f);

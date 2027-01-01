@@ -4,7 +4,7 @@ The node is a plain Group: it is saved in the .nk and doesn't need this file to 
 import os
 import nuke
 
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 REPO_URL = "https://github.com/javibravo-vfx/FlareLiteFast-nuke"
 KOFI_URL = "https://ko-fi.com/R6R51FQ52H"
 SIGN = "<font color='#808080' size='2'>Flare Lite Fast %s &middot; Javi Bravo</font>"
@@ -95,7 +95,7 @@ def flf_main(g, event):
         g["status"].setVisible(bool(msg))
     # Lens presets, measured on linear plates. The first one is what a new node starts with. They only hold what belongs to the
     # lens: the burst by angle belongs to the lamp and to the shot.
-    OPTIMO = dict(cen_x=0, cen_y=-.028, core_rad=6, glow_gain=34, glow_rad=6, veil_gain=.18, veil_rad=66,
+    OPTIMO = dict(dist_auto=1, cen_x=0, cen_y=-.028, core_rad=6, glow_gain=34, glow_rad=6, veil_gain=.18, veil_rad=66,
                   bl_gain=0, bl_len=45, ray_gain=1, ray_len=11, ray_num=36, ray_thin=.22, st_gain=0, tint=(1.08, 1, .95),
                   ar_gain=.018, ar_rad=-9, ar_grow=1.17, ar_width=9, ar_disp=20, ar_pos=0, ar_break=.6, ar_fib=.35,
                   ar_seed=10, ar_rot=-50, gh_gain=1, gh_blades=18, gh_cat=.55,
@@ -277,20 +277,20 @@ VOL = [
                   ("vol_nsharp", "Contrast", 1.6, .2, 5, "NSharp", ""),
                   ("vol_wx", "Wind X (m/s)", .4, -10, 10, "WindX", ""),
                   ("vol_wy", "Wind Y (m/s)", .1, -10, 10, "WindY", ""), ("vol_wz", "Wind Z (m/s)", 0, -10, 10, "WindZ", "")]),
-    ("Scale", [("vol_sep", "Headlight spacing (m)", 1.2, .3, 3, None, "Real distance between the headlights. It gives the scale of the scene."),
-               ("vol_upm", "Units per meter", 100, .01, 1000, "UPM", "Worked out from the distance between the two headlights."),
+    ("Scale", [("vol_upm", "Units per meter", 100, .01, 1000, "UPM", "Worked out from the two headlights and their real spacing, in Flare > Distance."),
                ("vol_lamp", "Lamp radius (m)", .09, .01, .5, "LampR", ""),
                ("vol_max", "Max distance (m)", 150, 5, 500, "MaxDist", "")]),
     ("Quality", [("vol_steps", "Steps", 24, 4, 128, "Steps", "More = cleaner and slower."),
                  ("vol_jit", "Dither", .5, 0, 1, "Jit", "Breaks up banding with grain. Lower it if you raise the steps.")]),
 ]
+REF_SIZE = 0.127
 GHOSTS = [(-1.62, 20, .06, (1, .25, .7)), (2.3, 6, 0, (.1, .9, 1)), (.5, 4, 0, (1, .7, .4)),
           (-.6, 12, 0, (.4, .6, 1)), (1.5, 9, 0, (.5, 1, .6)), (-2.0, 22, 0, (.7, .5, 1))]
 
 
 # Every control a reset or an update deals with, and the ones with three channels
 COLORS = ["tint", "col0", "col1", "red_col", "vol_col"] + ["gh%d_col" % i for i in range(6)]
-LOOK_KNOBS = (["master", "size", "use_beam", "forward", "aim_v", "aim_h", "beam", "beam_full", "leak", "dist_ref", "gh_gain", "gh_size",
+LOOK_KNOBS = (["master", "size", "use_beam", "forward", "aim_v", "aim_h", "beam", "beam_full", "leak", "dist_auto", "vol_sep", "dist_ref", "gh_gain", "gh_size",
                "gh_blades", "gh_soft", "gh_chroma", "gh_cat", "cen_x", "cen_y", "mask_rad", "mb_samples", "mb_shutter",
                "gain0", "gain1", "red_gain", "red1", "red2", "red_core", "red_rad", "red_glow", "red_grad", "red_forward",
                "red_beam", "vol_on", "depth_mode"] + COLORS
@@ -448,6 +448,10 @@ def _copy_settings(old, new):
             print("Flare Lite Fast: couldn't copy %s: %s" % (name, e))
     if "ar_grow" not in old.knobs():
         new["ar_grow"].setValue(0)   # before 0.7.0 the ring had a fixed size
+    if "dist_auto" not in old.knobs():
+        new["dist_auto"].setValue(False)   # before 0.9.0 the distance did nothing by itself
+        if abs(new["vol_sep"].value() - 1.2) < 1e-6:
+            new["vol_sep"].setValue(1.08)   # the old default was a guess
     ns = {}
     exec(new["knobChanged"].value().rsplit("\nflf_main(", 1)[0], ns)
     ns["flf_main"](new, "name_preset")
@@ -589,7 +593,7 @@ def create(old=None):
             "Guides: green cross = the light points at the camera, red = it doesn't.")
         add(nuke.Enumeration_Knob("preset", "Lens", LENSES),
             "The look of a real lens, measured on linear plates. It turns to Custom when you change it. "
-            "Centered axis: for a plate from another camera. Intensity, burst by angle and volumetric light aren't changed.")
+            "Centered axis: for a plate from another camera. It turns on Distance > Scale with the camera. Intensity, burst by angle and volumetric light aren't changed.")
         add(nuke.PyScript_Knob("reset_all", "Reset All", RESET_ALL), "Every control of the node back to its default. Connections don't change.")
         add(nuke.PyScript_Knob("relink", "Reload Camera and Lights", RELINK), "Reads the camera and the Axis nodes again.", False)
         line()
@@ -641,10 +645,20 @@ def create(old=None):
         line()
         dbl("beam_full", "Full up to (degrees)", 0, 0, 90, "BeamFull", "Up to this angle the flare stays at 100%.")
         add(nuke.PyScript_Knob("peak", "Peak on This Frame", PEAK), "Go to the frame where it has to burst and press this.")
-        dbl("beam", "Falloff (degrees)", 16, .5, 90, "BeamWidth", "Degrees it takes to drop to 37% past the full part. Smaller = shorter burst.")
-        dbl("leak", "Side leak", .03, 0, 1, "BeamLeak", "What is left outside the beam. It is 0 from 90 degrees on.")
-        dbl("dist_ref", "Reference distance", 0, 0, 100, "DistRef", "0 = off. Otherwise the intensity falls with the square of the distance and is 1 at this distance. The lamp's disc also grows as it gets closer.")
+        dbl("beam", "Falloff (degrees)", 10, .5, 90, "BeamWidth", "Degrees it takes to drop to 37% past the full part. Smaller = shorter burst.")
+        dbl("leak", "Side leak", .025, 0, 1, "BeamLeak", "What is left outside the beam. It is 0 from 90 degrees on.")
         end("g_beam")
+
+        begin("g_dist", "Distance")
+        setting(nuke.Boolean_Knob("dist_auto", "Scale with the camera"), (True,),
+                "The flare gets as bright as the plates it was measured on, for the distance and the focal length of the camera: "
+                "twice as far is a quarter of the light. Needs both headlights, and the camera's real horizontal aperture.")
+        dbl("vol_sep", "Headlight spacing (m)", 1.08, .3, 3, None, "Real distance between the headlights, center to center. It gives the scale, whatever the units of the scene.")
+        dbl("dist_now", "Distance now (m)", 0, 0, 100, None, "Read only: from the camera to headlight 1 on this frame.")
+        dbl("dist_gain", "Brightness now", 1, 0, 10, None, "Read only: what the distance does to the intensity on this frame. 1 = as on the measured plates.")
+        line()
+        dbl("dist_ref", "Manual reference", 0, 0, 100, "", "Only with the option above off, in scene units. The intensity is 1 at this distance. 0 = the distance changes nothing.")
+        end("g_dist")
         line()
 
         title("t_elements", "Elements")
@@ -743,6 +757,7 @@ def create(old=None):
                 for c in range(3):
                     link["%s%d%s" % (pa, i, "XYZ"[c])] = "%s%d.%s" % (kn, i, "xyz"[c])
         line()
+        dbl("dist_use", "Distance for intensity 1", 0, 0, 100, "DistRef")
         dbl("mask_on", "Matte connected", 0, 0, 1, "MaskOn")
         dbl("depth_on", "Depth connected", 0, 0, 1)
         vlink["DepthOn"] = "depth_on"
@@ -795,6 +810,12 @@ def create(old=None):
             dot = "+".join("%s*%s" % q for q in zip(v, d))
             size = "sqrt(%s)*sqrt(%s)" % ("+".join("%s*%s" % (q, q) for q in v), "+".join("%s*%s" % (q, q) for q in d))
             g["ang%d" % i].setExpression("on%d > 0.5 ? degrees(acos(max(-1, min(1, -(%s)/max(%s, 0.000001))))) : 0" % (i, dot, size))
+        # The light of a flare follows (focal / distance)^2, which is the size the vehicle has in the frame. REF_SIZE is that size
+        # on the measured plates: the part of the frame's width that one meter takes.
+        g["dist_use"].setExpression("dist_auto && on0 > 0.5 && on1 > 0.5 ? cam_focal / max(cam_hap * cam_ws.x, 0.0001) / %s * vol_upm : dist_ref" % REF_SIZE)
+        now = "sqrt(%s)" % "+".join("pow2(pos0.%s-cam_t.%s)" % (c, c) for c in "xyz")
+        g["dist_now"].setExpression("on0 > 0.5 && on1 > 0.5 ? %s / vol_upm : 0" % now)
+        g["dist_gain"].setExpression("dist_use > 0 && on0 > 0.5 ? pow2(dist_use / max(%s, 0.000001)) : 1" % now)
         g["knobChanged"].setValue(code)
         for i, n in enumerate([bg, cams[0] if cams else None] + axes):
             if n is not None:

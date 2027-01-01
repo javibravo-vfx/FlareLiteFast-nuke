@@ -31,9 +31,10 @@ Nuke only draws the first input arrows until they are used: connect the rest fro
 | `DEPTH` | depth pass (`depth.Z`), so objects cover the volumetric beam |
 
 1. **View › Guides** shows a cross on each lamp: green when it points at the camera, red when it doesn't. If the beam comes out the wrong way, change **Volumetric › Light exits along**; the flare uses that direction too.
-2. In **Burst by Angle**, go to the frame where it has to burst and press **Peak on This Frame**. **Falloff** sets how fast it fades as the lamp turns. The default (16 degrees) was measured on real headlights.
+2. In **Burst by Angle**, go to the frame where it has to burst and press **Peak on This Frame**. **Falloff** sets how fast it fades as the lamp turns. The default (10 degrees) was measured on real headlights.
    The default look expects an ACEScg script; if a camera sensor clips the lamp, clamp the result at the same value.
-3. **Volumetric › Enable volumetric light** adds the beams. Set the real **Headlight spacing**: it gives the scale of the scene.
+3. In **Distance**, set the real **Headlight spacing**. With that, the camera gives the brightness of the flare on every frame. The camera needs its real focal length and horizontal aperture.
+4. **Volumetric › Enable volumetric light** adds the beams. The scale comes from **Flare › Distance › Headlight spacing**.
 
 Every section has its own **Reset** button, and **Reset All** is at the top.
 
